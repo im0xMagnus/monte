@@ -1,10 +1,81 @@
-//! Validation for Uniswap v3 and v4 venue configurations.
-
 use crate::validation::{
     ValidationError, is_address, validate_nonzero_options, validate_order_caps,
     validate_positive_option, validate_venue_instrument,
 };
-use crate::{Univ3VenueConfig, Univ4VenueConfig};
+use monte_core::InstrumentId;
+use serde::Deserialize;
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Univ3VenueConfig {
+    #[serde(default)]
+    pub instrument: Option<InstrumentId>,
+    #[serde(default)]
+    pub tick_size: Option<f64>,
+    #[serde(default)]
+    pub pool_address: Option<String>,
+    /// Deployed owner-only `MonteClmmExecutor` contract holding trading funds.
+    #[serde(default)]
+    pub executor_address: Option<String>,
+    /// Width of each GTC limit range order in multiples of the pool's
+    /// `tick_spacing` (defaults to `1`).
+    #[serde(default)]
+    pub range_tick_spacings: Option<u32>,
+    #[serde(default)]
+    pub pending_timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub shutdown_grace_secs: Option<u64>,
+    #[serde(default)]
+    pub max_order_quantity: Option<f64>,
+    #[serde(default)]
+    pub max_order_quote_notional: Option<f64>,
+    #[serde(default)]
+    pub target_base_quantity: Option<f64>,
+    #[serde(default)]
+    pub private_key_env: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Univ4VenueConfig {
+    #[serde(default)]
+    pub instrument: Option<InstrumentId>,
+    #[serde(default)]
+    pub tick_size: Option<f64>,
+    /// Defaults to Monad's Uniswap v4 `PoolManager`.
+    #[serde(default)]
+    pub pool_manager_address: Option<String>,
+    #[serde(default)]
+    pub currency0: Option<String>,
+    #[serde(default)]
+    pub currency1: Option<String>,
+    #[serde(default)]
+    pub fee: Option<u32>,
+    #[serde(default)]
+    pub tick_spacing: Option<i32>,
+    /// Defaults to the zero address (pools with hooks are refused).
+    #[serde(default)]
+    pub hooks: Option<String>,
+    /// Deployed owner-only `MonteClmmExecutor` contract holding trading funds.
+    #[serde(default)]
+    pub executor_address: Option<String>,
+    /// Width of each GTC limit range order in multiples of the pool's
+    /// `tick_spacing` (defaults to `1`).
+    #[serde(default)]
+    pub range_tick_spacings: Option<u32>,
+    #[serde(default)]
+    pub pending_timeout_secs: Option<u64>,
+    #[serde(default)]
+    pub shutdown_grace_secs: Option<u64>,
+    #[serde(default)]
+    pub max_order_quantity: Option<f64>,
+    #[serde(default)]
+    pub max_order_quote_notional: Option<f64>,
+    #[serde(default)]
+    pub target_base_quantity: Option<f64>,
+    #[serde(default)]
+    pub private_key_env: Option<String>,
+}
 
 const ZERO_ADDRESS: &str = "0x0000000000000000000000000000000000000000";
 
