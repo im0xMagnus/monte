@@ -323,6 +323,39 @@ impl RpcTransport {
                     ))
                 }
             }
+            Err(err) if err.code == Some(super::super::sync_send::METHOD_NOT_FOUND_CODE) => {
+                match self
+                    .sender
+                    .rpc()
+                    .nullable::<String>("eth_sendRawTransaction", json!([hex_data(&raw)]))
+                {
+                    Ok(_) => {
+                        if self.wait_for_nonce_confirmed(tx.nonce) {
+                            self.pending.remove(&tx.hash);
+                            Ok(SettledAs::Replaced)
+                        } else {
+                            Err(error(
+                                "replacement send via eth_sendRawTransaction unconfirmed and nonce is still unconfirmed",
+                            ))
+                        }
+                    }
+                    Err(refusal) if is_nonce_error(&refusal.message) => {
+                        if self.wait_for_nonce_confirmed(tx.nonce) {
+                            self.pending.remove(&tx.hash);
+                            Ok(SettledAs::OriginalMined)
+                        } else {
+                            Err(error(format!(
+                                "replacement refused ({}) and nonce is still unconfirmed",
+                                refusal.message
+                            )))
+                        }
+                    }
+                    Err(err) => Err(error(format!(
+                        "replacement send via eth_sendRawTransaction failed: {}",
+                        err.message
+                    ))),
+                }
+            }
             Err(err) if err.may_be_live || err.code == Some(SYNC_SEND_TIMEOUT_CODE) => {
                 if self.wait_for_nonce_confirmed(tx.nonce) {
                     self.pending.remove(&tx.hash);
