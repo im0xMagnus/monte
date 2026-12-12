@@ -485,4 +485,9 @@ fn pool_venue_scopes_archive_root_and_lock_by_chain() {
         base.archive_root(std::path::Path::new("/data")),
         std::path::PathBuf::from("/data/univ4/8453")
     );
+    assert_eq!(
+        monad.legacy_archive_root(std::path::Path::new("/data")),
+        Some(std::path::PathBuf::from("/data/univ4"))
+    );
+    assert_eq!(base.legacy_archive_root(std::path::Path::new("/data")), None);
 }

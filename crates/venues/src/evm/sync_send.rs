@@ -151,6 +151,14 @@ impl SyncSender {
         &self.rpc
     }
 
+    pub(crate) fn is_sync_unsupported(&self) -> bool {
+        self.sync_unsupported.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn mark_sync_unsupported(&self) {
+        self.sync_unsupported.store(true, Ordering::Relaxed);
+    }
+
     /// Reuse the lowest unused nonce, else continue the local sequence,
     /// fetching its start with `fetch` when it is not known. After a nonce
     /// error, waits for in-flight sends to finish and refetches.
@@ -352,6 +360,9 @@ impl SyncSender {
             .nullable::<String>("eth_sendRawTransaction", json!([hex_data(&signed.raw)]))
         {
             Ok(_) => SendOutcome::Unconfirmed,
+            Err(error) if error.message.to_ascii_lowercase().contains("already known") => {
+                SendOutcome::Unconfirmed
+            }
             Err(error) if error.may_be_live => self.unconfirmed(signed, label, error.message),
             Err(error) => self.refused(signed, error),
         }

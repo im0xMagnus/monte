@@ -297,11 +297,16 @@ impl RpcTransport {
         let raw = signer
             .sign_eip1559(&replacement)
             .map_err(|_| error(format!("{} replacement signing failed", self.venue)))?;
+        let signed = SignedTransaction::new(raw, tx.nonce, REPLACEMENT_NOOP_GAS);
+
+        if self.sender.is_sync_unsupported() {
+            return self.settle_one_async(tx, &signed);
+        }
 
         match self
             .sender
             .rpc()
-            .nullable::<Value>("eth_sendRawTransactionSync", json!([hex_data(&raw)]))
+            .nullable::<Value>("eth_sendRawTransactionSync", json!([hex_data(&signed.raw)]))
         {
             Ok(Some(receipt)) => {
                 self.gas_spent.charge_for_chain(
@@ -324,37 +329,8 @@ impl RpcTransport {
                 }
             }
             Err(err) if err.code == Some(super::super::sync_send::METHOD_NOT_FOUND_CODE) => {
-                match self
-                    .sender
-                    .rpc()
-                    .nullable::<String>("eth_sendRawTransaction", json!([hex_data(&raw)]))
-                {
-                    Ok(_) => {
-                        if self.wait_for_nonce_confirmed(tx.nonce) {
-                            self.pending.remove(&tx.hash);
-                            Ok(SettledAs::Replaced)
-                        } else {
-                            Err(error(
-                                "replacement send via eth_sendRawTransaction unconfirmed and nonce is still unconfirmed",
-                            ))
-                        }
-                    }
-                    Err(refusal) if is_nonce_error(&refusal.message) => {
-                        if self.wait_for_nonce_confirmed(tx.nonce) {
-                            self.pending.remove(&tx.hash);
-                            Ok(SettledAs::OriginalMined)
-                        } else {
-                            Err(error(format!(
-                                "replacement refused ({}) and nonce is still unconfirmed",
-                                refusal.message
-                            )))
-                        }
-                    }
-                    Err(err) => Err(error(format!(
-                        "replacement send via eth_sendRawTransaction failed: {}",
-                        err.message
-                    ))),
-                }
+                self.sender.mark_sync_unsupported();
+                self.settle_one_async(tx, &signed)
             }
             Err(err) if err.may_be_live || err.code == Some(SYNC_SEND_TIMEOUT_CODE) => {
                 if self.wait_for_nonce_confirmed(tx.nonce) {
@@ -384,6 +360,74 @@ impl RpcTransport {
                     Ok(SettledAs::OriginalMined)
                 } else {
                     Err(error(format!("replacement send failed: {}", err.message)))
+                }
+            }
+        }
+    }
+
+    fn settle_one_async(
+        &mut self,
+        tx: &Unresolved,
+        signed: &SignedTransaction,
+    ) -> Result<SettledAs> {
+        match self
+            .sender
+            .rpc()
+            .nullable::<String>("eth_sendRawTransaction", json!([hex_data(&signed.raw)]))
+        {
+            Ok(_) => {
+                if !self.wait_for_nonce_confirmed(tx.nonce) {
+                    return Err(error(
+                        "replacement send via eth_sendRawTransaction unconfirmed and nonce is still unconfirmed",
+                    ));
+                }
+                self.pending.remove(&tx.hash);
+                if let Ok(Some(receipt)) = self
+                    .rpc
+                    .nullable::<Value>("eth_getTransactionReceipt", json!([&signed.hash]))
+                {
+                    self.gas_spent.charge_for_chain(
+                        self.chain_id,
+                        REPLACEMENT_NOOP_GAS,
+                        receipt["gasUsed"].as_str(),
+                        receipt["effectiveGasPrice"].as_str(),
+                    );
+                    Ok(SettledAs::Replaced)
+                } else {
+                    Ok(SettledAs::OriginalMined)
+                }
+            }
+            Err(err) if err.may_be_live => {
+                if self.wait_for_nonce_confirmed(tx.nonce) {
+                    self.pending.remove(&tx.hash);
+                    Ok(SettledAs::OriginalMined)
+                } else {
+                    Err(error(format!(
+                        "replacement send unconfirmed ({}) and nonce is still unconfirmed",
+                        err.message
+                    )))
+                }
+            }
+            Err(refusal) if is_nonce_error(&refusal.message) => {
+                if self.wait_for_nonce_confirmed(tx.nonce) {
+                    self.pending.remove(&tx.hash);
+                    Ok(SettledAs::OriginalMined)
+                } else {
+                    Err(error(format!(
+                        "replacement refused ({}) and nonce is still unconfirmed",
+                        refusal.message
+                    )))
+                }
+            }
+            Err(err) => {
+                if self.nonce_confirmed(tx.nonce) {
+                    self.pending.remove(&tx.hash);
+                    Ok(SettledAs::OriginalMined)
+                } else {
+                    Err(error(format!(
+                        "replacement send via eth_sendRawTransaction failed: {}",
+                        err.message
+                    )))
                 }
             }
         }

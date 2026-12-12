@@ -216,6 +216,11 @@ pub(crate) trait OnchainVenue {
             None => venue_root,
         }
     }
+    /// Optional legacy archive root to check alongside `archive_root` when
+    /// resuming or announcing unspooled files after an in-place layout upgrade.
+    fn legacy_archive_root(&self, _root: &Path) -> Option<std::path::PathBuf> {
+        None
+    }
     fn markets(&self) -> &[MarketKey];
     /// `eth_getLogs` filter objects, without the block range.
     fn log_filters(&self) -> Vec<JsonValue>;

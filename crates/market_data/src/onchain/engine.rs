@@ -253,17 +253,22 @@ impl<V: OnchainVenue> Engine<V> {
     /// could not announce, so they count as published below.
     fn announce_unspooled(venue: &V, settings: &EngineSettings<'_>) -> Result<()> {
         let datasets = venue.datasets();
-        let root = venue.archive_root(settings.root);
-        for market in venue.markets() {
-            for dataset in [datasets.incremental, datasets.snapshot] {
-                let dir = root.join(dataset.name).join(&market.dir);
-                let restored = announce_unspooled(&dir, settings.spool)?;
-                if restored > 0 {
-                    eprintln!(
-                        "{}: announced {restored} {} files an earlier run could not",
-                        dir.display(),
-                        dataset.name
-                    );
+        let mut roots = vec![venue.archive_root(settings.root)];
+        if let Some(legacy) = venue.legacy_archive_root(settings.root) {
+            roots.push(legacy);
+        }
+        for root in roots {
+            for market in venue.markets() {
+                for dataset in [datasets.incremental, datasets.snapshot] {
+                    let dir = root.join(dataset.name).join(&market.dir);
+                    let restored = announce_unspooled(&dir, settings.spool)?;
+                    if restored > 0 {
+                        eprintln!(
+                            "{}: announced {restored} {} files an earlier run could not",
+                            dir.display(),
+                            dataset.name
+                        );
+                    }
                 }
             }
         }
@@ -277,13 +282,21 @@ impl<V: OnchainVenue> Engine<V> {
         settings: &EngineSettings<'_>,
     ) -> Result<BTreeMap<(&'static str, String), i64>> {
         let datasets = venue.datasets();
-        let root = venue.archive_root(settings.root);
-        let mut frontier = BTreeMap::new();
-        for market in venue.markets() {
-            for dataset in [datasets.incremental, datasets.snapshot] {
-                let dir = root.join(dataset.name).join(&market.dir);
-                if let Some(end) = published_through(&dir)? {
-                    frontier.insert((dataset.name, market.dir.clone()), end);
+        let mut roots = vec![venue.archive_root(settings.root)];
+        if let Some(legacy) = venue.legacy_archive_root(settings.root) {
+            roots.push(legacy);
+        }
+        let mut frontier: BTreeMap<(&'static str, String), i64> = BTreeMap::new();
+        for root in roots {
+            for market in venue.markets() {
+                for dataset in [datasets.incremental, datasets.snapshot] {
+                    let dir = root.join(dataset.name).join(&market.dir);
+                    if let Some(end) = published_through(&dir)? {
+                        frontier
+                            .entry((dataset.name, market.dir.clone()))
+                            .and_modify(|prev| *prev = (*prev).max(end))
+                            .or_insert(end);
+                    }
                 }
             }
         }

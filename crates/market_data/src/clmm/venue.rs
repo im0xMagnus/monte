@@ -282,16 +282,21 @@ impl<P: ClmmProtocol> PoolVenue<P> {
     fn archived_frontiers(&self, root: &Path) -> Result<Vec<Option<u64>>> {
         let mut frontiers = Vec::with_capacity(self.pools.len());
         for pool in &self.pools {
-            let files =
-                discover_avro_files_at_or_before(&snapshot_root::<P>(root, pool), i64::MAX)?;
-            let snapshot = match files.first() {
-                Some(path) => read_snapshots::<P>(path)?.into_iter().next_back(),
-                None => None,
-            };
-            frontiers.push(match snapshot {
-                Some(snapshot) => Some(u64::try_from(P::snapshot_block(&snapshot))?),
-                None => None,
-            });
+            let mut dirs = vec![snapshot_root::<P>(root, pool)];
+            if pool.chain_id() == monte_venues::clmm::MONAD_CHAIN_ID {
+                dirs.push(legacy_snapshot_root::<P>(root, pool));
+            }
+            let mut newest_block: Option<u64> = None;
+            for dir in dirs {
+                let files = discover_avro_files_at_or_before(&dir, i64::MAX)?;
+                if let Some(path) = files.first()
+                    && let Some(snapshot) = read_snapshots::<P>(path)?.into_iter().next_back()
+                {
+                    let block = u64::try_from(P::snapshot_block(&snapshot))?;
+                    newest_block = Some(newest_block.map_or(block, |prev| prev.max(block)));
+                }
+            }
+            frontiers.push(newest_block);
         }
         Ok(frontiers)
     }
@@ -395,6 +400,10 @@ impl<P: ClmmProtocol> OnchainVenue for PoolVenue<P> {
 
     fn archive_category(&self) -> Option<String> {
         Some(self.chain_id.to_string())
+    }
+
+    fn legacy_archive_root(&self, root: &Path) -> Option<PathBuf> {
+        (self.chain_id == monte_venues::clmm::MONAD_CHAIN_ID).then(|| root.join(P::ROOT_DIR))
     }
 
     fn markets(&self) -> &[MarketKey] {
