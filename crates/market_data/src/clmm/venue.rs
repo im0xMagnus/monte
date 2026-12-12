@@ -31,6 +31,8 @@ use std::path::{Path, PathBuf};
 
 /// One pool, as recording and replay read it.
 pub(crate) trait ClmmPool: Clone {
+    /// EVM chain ID of the pool (used in the archive path `<root_dir>/<chain_id>/...`).
+    fn chain_id(&self) -> u64;
     /// The pool's market directory in the archive: its address or ID.
     fn dir(&self) -> &str;
     /// `<VENUE>.<symbol>`.
@@ -144,6 +146,13 @@ pub(crate) fn check_expected_instrument(
 }
 
 fn partition_root<P: ClmmProtocol>(root: &Path, dataset: &str, pool: &P::Market) -> PathBuf {
+    root.join(P::ROOT_DIR)
+        .join(pool.chain_id().to_string())
+        .join(dataset)
+        .join(pool.dir())
+}
+
+fn legacy_partition_root<P: ClmmProtocol>(root: &Path, dataset: &str, pool: &P::Market) -> PathBuf {
     root.join(P::ROOT_DIR).join(dataset).join(pool.dir())
 }
 
@@ -153,6 +162,14 @@ pub(crate) fn incremental_root<P: ClmmProtocol>(root: &Path, pool: &P::Market) -
 
 pub(crate) fn snapshot_root<P: ClmmProtocol>(root: &Path, pool: &P::Market) -> PathBuf {
     partition_root::<P>(root, "snapshot", pool)
+}
+
+pub(crate) fn legacy_incremental_root<P: ClmmProtocol>(root: &Path, pool: &P::Market) -> PathBuf {
+    legacy_partition_root::<P>(root, "incremental", pool)
+}
+
+pub(crate) fn legacy_snapshot_root<P: ClmmProtocol>(root: &Path, pool: &P::Market) -> PathBuf {
+    legacy_partition_root::<P>(root, "snapshot", pool)
 }
 
 /// Every snapshot in the file at `path`.
@@ -376,8 +393,8 @@ impl<P: ClmmProtocol> OnchainVenue for PoolVenue<P> {
         }
     }
 
-    fn lock_category(&self) -> Option<String> {
-        Some(format!("chain-{}", self.chain_id))
+    fn archive_category(&self) -> Option<String> {
+        Some(self.chain_id.to_string())
     }
 
     fn markets(&self) -> &[MarketKey] {

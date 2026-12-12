@@ -75,6 +75,9 @@ impl RecordedPool {
 }
 
 impl ClmmPool for Univ4Market {
+    fn chain_id(&self) -> u64 {
+        self.chain_id
+    }
     fn dir(&self) -> &str {
         &self.pool_id
     }

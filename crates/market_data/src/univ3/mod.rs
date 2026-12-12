@@ -28,6 +28,7 @@ pub(crate) struct Univ3Market {
     /// `UNIV3.<symbol>`.
     pub instrument: String,
     pub symbol: String,
+    pub chain_id: u64,
     /// The pool, lowercase hex: the market's directory in the archive.
     pub pool_address: String,
     pub base_decimals: u32,
@@ -55,6 +56,7 @@ impl Univ3Market {
         Ok(Self {
             instrument: definition.instrument.clone(),
             symbol: definition.symbol().to_owned(),
+            chain_id: definition.chain_id,
             pool_address: definition.pool_address.to_ascii_lowercase(),
             base_decimals: definition.base_decimals,
             quote_decimals: definition.quote_decimals,

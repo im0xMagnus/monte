@@ -44,6 +44,9 @@ pub(crate) struct RecordedPool {
 }
 
 impl ClmmPool for Univ3Market {
+    fn chain_id(&self) -> u64 {
+        self.chain_id
+    }
     fn dir(&self) -> &str {
         &self.pool_address
     }

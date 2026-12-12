@@ -190,9 +190,11 @@ Shared on-chain recorder setup: [On-chain Venue Recording](../../operations/reco
 ```text
 MARKET_DATA_ROOT/
   univ4/
-    incremental/<pool_id>/<YYYY>/<MM>/<DD>/<first>_<last>.avro
-    snapshot/<pool_id>/<YYYY>/<MM>/<DD>/<first>_<last>.avro
+    <chain_id>/
+      incremental/<pool_id>/<YYYY>/<MM>/<DD>/<first>_<last>.avro
+      snapshot/<pool_id>/<YYYY>/<MM>/<DD>/<first>_<last>.avro
 ```
+*(Legacy Monad archives written directly under `univ4/{incremental,snapshot}/<pool_id>/` remain readable by replay and the catalog.)*
 
 - **`incremental` (`Univ4PoolEvent`):** one row per event, with block, transaction, and log index, event type, and fields as logged. Amounts and liquidity are raw integers as decimal strings.
 - **`snapshot` (`Univ4PoolSnapshot`):** the pool's `sqrtPriceX96`, tick, active liquidity, protocol fee, and the net liquidity of every initialized tick, after a pinned block.

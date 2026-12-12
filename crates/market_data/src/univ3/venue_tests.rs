@@ -90,6 +90,7 @@ fn mon_usdc() -> Univ3Market {
     Univ3Market {
         instrument: "UNIV3.143.MONUSDC_3000".to_owned(),
         symbol: "143.MONUSDC_3000".to_owned(),
+        chain_id: 143,
         pool_address: POOL.to_owned(),
         base_decimals: 18,
         quote_decimals: 6,

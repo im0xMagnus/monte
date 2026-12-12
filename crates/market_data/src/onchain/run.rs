@@ -176,7 +176,7 @@ pub(crate) async fn run_with_source<V: OnchainVenue>(
     // Claim the tree before anything is written, so a second writer on the
     // same root stops here rather than halfway through a window.
     let venue_root = config.root.join(venue.datasets().root_dir);
-    match venue.lock_category() {
+    match venue.archive_category() {
         Some(category) => crate::archive_lock::claim_category(&venue_root, &category)?,
         None => crate::archive_lock::claim(&venue_root)?,
     }

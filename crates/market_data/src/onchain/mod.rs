@@ -200,10 +200,21 @@ pub(crate) trait OnchainVenue {
     /// ([`RECEIVED_TIMESTAMP_FIELD`]): the engine sets it on every row, to
     /// when the block was received live, else null.
     fn datasets(&self) -> Datasets;
-    /// Optional archive lock category under `datasets().root_dir` (e.g., per
-    /// chain for multi-chain CLMM recorders). `None` claims the whole venue.
-    fn lock_category(&self) -> Option<String> {
+    /// Optional archive subdirectory under `datasets().root_dir` (e.g., chain
+    /// ID for multi-chain CLMM recorders: `univ3/<chain_id>/...`). Also scopes
+    /// the archive writer lock via `archive_lock::claim_category`. `None` uses
+    /// `datasets().root_dir` directly and claims the whole venue.
+    fn archive_category(&self) -> Option<String> {
         None
+    }
+    /// Root directory under `root` holding this venue's `incremental`/`snapshot`
+    /// streams (`<root>/<root_dir>/<category>` when categorized, else `<root>/<root_dir>`).
+    fn archive_root(&self, root: &Path) -> std::path::PathBuf {
+        let venue_root = root.join(self.datasets().root_dir);
+        match self.archive_category() {
+            Some(category) => venue_root.join(category),
+            None => venue_root,
+        }
     }
     fn markets(&self) -> &[MarketKey];
     /// `eth_getLogs` filter objects, without the block range.

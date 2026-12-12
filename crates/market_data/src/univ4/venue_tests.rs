@@ -68,6 +68,7 @@ fn mon_usdc() -> Univ4Market {
     Univ4Market {
         instrument: "UNIV4.143.MONUSDC_500".to_owned(),
         symbol: "143.MONUSDC_500".to_owned(),
+        chain_id: 143,
         pool_manager: monte_venues::univ4::MONAD_POOL_MANAGER.to_owned(),
         pool_id: POOL.to_owned(),
         pool: monte_venues::evm::hex::parse_hash32(POOL).unwrap(),
@@ -470,10 +471,18 @@ fn pool_of_requires_matching_pool_manager_address() {
 }
 
 #[test]
-fn pool_venue_scopes_archive_lock_by_chain() {
+fn pool_venue_scopes_archive_root_and_lock_by_chain() {
     let rpc = EvmRpcClient::new("http://127.0.0.1:1".to_owned(), None, 1).unwrap();
     let monad = PoolVenue::<Univ4>::new(143, vec![mon_usdc()], vec!["{}".to_owned()], rpc.clone());
     let base = PoolVenue::<Univ4>::new(8453, vec![mon_usdc()], vec!["{}".to_owned()], rpc);
-    assert_eq!(monad.lock_category().as_deref(), Some("chain-143"));
-    assert_eq!(base.lock_category().as_deref(), Some("chain-8453"));
+    assert_eq!(monad.archive_category().as_deref(), Some("143"));
+    assert_eq!(base.archive_category().as_deref(), Some("8453"));
+    assert_eq!(
+        monad.archive_root(std::path::Path::new("/data")),
+        std::path::PathBuf::from("/data/univ4/143")
+    );
+    assert_eq!(
+        base.archive_root(std::path::Path::new("/data")),
+        std::path::PathBuf::from("/data/univ4/8453")
+    );
 }
