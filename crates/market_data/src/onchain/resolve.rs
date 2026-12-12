@@ -134,7 +134,8 @@ pub(crate) fn chain_rpc(chain_id: u64, timeout_secs: u64) -> Result<EvmRpcClient
     let read_opt = |name: &str, default: Option<&str>| {
         std::env::var(name)
             .ok()
-            .filter(|value| !value.trim().is_empty())
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
             .or_else(|| default.map(str::to_owned))
     };
     let http = read_opt(chain.http_rpc_env, chain.default_http_rpc).ok_or_else(|| {

@@ -81,7 +81,7 @@ pub fn build_univ4_live_venue(
     let secrets =
         OnchainSecrets::claim_for_chain("UNIV4", chain_id, venue_config.private_key_env())?;
     crate::wallet_lock::claim_account(&format!(
-        "clmm-executor-{}",
+        "clmm-executor-{chain_id}-{}",
         executor_address.to_ascii_lowercase()
     ))?;
 

@@ -167,6 +167,7 @@ pub(crate) fn at_block(number: u64) -> JsonValue {
 }
 
 pub(crate) struct PoolVenue<P: ClmmProtocol> {
+    chain_id: u64,
     pools: Vec<P::Market>,
     rpc: EvmRpcClient,
     markets: Vec<MarketKey>,
@@ -213,7 +214,12 @@ impl PoolStates {
 impl<P: ClmmProtocol> PoolVenue<P> {
     /// `definitions` is each pool's market definition as JSON, for its
     /// segments' headers, in the same order as `pools`.
-    pub(crate) fn new(pools: Vec<P::Market>, definitions: Vec<String>, rpc: EvmRpcClient) -> Self {
+    pub(crate) fn new(
+        chain_id: u64,
+        pools: Vec<P::Market>,
+        definitions: Vec<String>,
+        rpc: EvmRpcClient,
+    ) -> Self {
         let markets = pools
             .iter()
             .zip(definitions)
@@ -225,6 +231,7 @@ impl<P: ClmmProtocol> PoolVenue<P> {
             })
             .collect();
         Self {
+            chain_id,
             pools,
             rpc,
             markets,
@@ -367,6 +374,10 @@ impl<P: ClmmProtocol> OnchainVenue for PoolVenue<P> {
                 schema: P::snapshot_schema(),
             },
         }
+    }
+
+    fn lock_category(&self) -> Option<String> {
+        Some(format!("chain-{}", self.chain_id))
     }
 
     fn markets(&self) -> &[MarketKey] {

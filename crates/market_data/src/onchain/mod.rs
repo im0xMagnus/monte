@@ -200,6 +200,11 @@ pub(crate) trait OnchainVenue {
     /// ([`RECEIVED_TIMESTAMP_FIELD`]): the engine sets it on every row, to
     /// when the block was received live, else null.
     fn datasets(&self) -> Datasets;
+    /// Optional archive lock category under `datasets().root_dir` (e.g., per
+    /// chain for multi-chain CLMM recorders). `None` claims the whole venue.
+    fn lock_category(&self) -> Option<String> {
+        None
+    }
     fn markets(&self) -> &[MarketKey];
     /// `eth_getLogs` filter objects, without the block range.
     fn log_filters(&self) -> Vec<JsonValue>;

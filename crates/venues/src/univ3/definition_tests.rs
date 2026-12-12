@@ -206,3 +206,99 @@ fn an_inverted_pool_orients_with_named_base_first() {
         (WMON, "0x9999999999999999999999999999999999999999")
     );
 }
+
+/// `univ3::oe::fetch_params` resolves straight, inverted, and custom-factory
+/// pools over blocking RPC without panicking inside a tokio runtime.
+#[test]
+fn order_entry_resolves_straight_inverted_and_custom_factory_pools() {
+    let executor = "0x00000000000000000000000000000000000000e1";
+    let weth = "0xee8c0e9f1bffb4eb878d8f15f368a02a35481242";
+    let weth_symbol = "0x\
+        0000000000000000000000000000000000000000000000000000000000000020\
+        0000000000000000000000000000000000000000000000000000000000000004\
+        5745544800000000000000000000000000000000000000000000000000000000";
+    let reply = |result: String| ("eth_call", serde_json::json!({ "result": result }));
+
+    // Straight pool with default Monad factory.
+    let (url, server) = crate::mock_rpc::mock_rpc(vec![
+        reply(word(MONAD_FACTORY)),
+        reply(word(WMON)),
+        reply(word(USDC)),
+        reply(FEE.to_owned()),
+        reply(SPACING.to_owned()),
+        reply(word(MON_USDC_POOL)),
+        reply(WMON_SYMBOL.to_owned()),
+        reply(EIGHTEEN.to_owned()),
+        reply(USDC_SYMBOL.to_owned()),
+        reply(SIX.to_owned()),
+    ]);
+    let params = crate::univ3::oe::fetch_params(
+        &url,
+        MONAD_CHAIN_ID,
+        None,
+        MON_USDC_POOL,
+        executor,
+        "UNIV3.143.MONUSDC_3000".into(),
+        10,
+    )
+    .unwrap();
+    assert!(!params.inverted);
+    assert_eq!((params.base_decimals, params.quote_decimals), (18, 6));
+    assert_eq!(server.join().unwrap().len(), 10);
+
+    // Inverted pool (USDC token0, WETH token1) with custom factory override.
+    let (url, server) = crate::mock_rpc::mock_rpc(vec![
+        reply(word(OTHER_FACTORY)),
+        reply(word(USDC)),
+        reply(word(weth)),
+        reply(FEE.to_owned()),
+        reply(SPACING.to_owned()),
+        reply(word(MON_USDC_POOL)),
+        reply(USDC_SYMBOL.to_owned()),
+        reply(SIX.to_owned()),
+        reply(weth_symbol.to_owned()),
+        reply(EIGHTEEN.to_owned()),
+    ]);
+    let params = crate::univ3::oe::fetch_params(
+        &url,
+        MONAD_CHAIN_ID,
+        Some(OTHER_FACTORY),
+        MON_USDC_POOL,
+        executor,
+        "UNIV3.143.WETHUSDC_3000".into(),
+        10,
+    )
+    .unwrap();
+    assert!(params.inverted);
+    assert_eq!((params.base_decimals, params.quote_decimals), (6, 18));
+    assert_eq!(server.join().unwrap().len(), 10);
+
+    // Mismatched configured instrument on an inverted pool is refused.
+    let (url, server) = crate::mock_rpc::mock_rpc(vec![
+        reply(word(OTHER_FACTORY)),
+        reply(word(USDC)),
+        reply(word(weth)),
+        reply(FEE.to_owned()),
+        reply(SPACING.to_owned()),
+        reply(word(MON_USDC_POOL)),
+        reply(USDC_SYMBOL.to_owned()),
+        reply(SIX.to_owned()),
+        reply(weth_symbol.to_owned()),
+        reply(EIGHTEEN.to_owned()),
+    ]);
+    let error = crate::univ3::oe::fetch_params(
+        &url,
+        MONAD_CHAIN_ID,
+        Some(OTHER_FACTORY),
+        MON_USDC_POOL,
+        executor,
+        "UNIV3.143.USDCWETH_3000".into(),
+        10,
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("resolves to UNIV3.143.WETHUSDC_3000"),
+        "{error}"
+    );
+    server.join().unwrap();
+}

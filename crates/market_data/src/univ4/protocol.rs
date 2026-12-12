@@ -196,12 +196,14 @@ impl ClmmProtocol for Univ4 {
             .collect()
     }
 
-    /// By the pool ID topic.
+    /// By the pool manager address and pool ID topic.
     fn pool_of(pools: &[Univ4Market], log: &RpcLog) -> Option<usize> {
+        let address = log.address.as_deref()?;
         let topic = log.topics.get(1)?;
-        pools
-            .iter()
-            .position(|pool| pool.pool_id.eq_ignore_ascii_case(topic))
+        pools.iter().position(|pool| {
+            pool.pool_manager.eq_ignore_ascii_case(address)
+                && pool.pool_id.eq_ignore_ascii_case(topic)
+        })
     }
 
     fn decode(log: &RpcLog) -> Result<Option<PoolEvent>> {

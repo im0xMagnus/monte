@@ -81,7 +81,7 @@ fn mon_usdc() -> Univ4Market {
 
 fn venue() -> PoolVenue<Univ4> {
     let rpc = EvmRpcClient::new("http://127.0.0.1:1".to_owned(), None, 1).unwrap();
-    PoolVenue::<Univ4>::new(vec![mon_usdc()], vec!["{}".to_owned()], rpc)
+    PoolVenue::<Univ4>::new(143, vec![mon_usdc()], vec!["{}".to_owned()], rpc)
 }
 
 fn seeded() -> PoolStates {
@@ -234,6 +234,7 @@ fn swap_on(pool: &str, tick: i32, amount0: i128, amount1: i128, index: u64) -> R
 fn a_failing_pool_is_held_while_other_pools_keep_recording() {
     let rpc = EvmRpcClient::new("http://127.0.0.1:1".to_owned(), None, 1).unwrap();
     let mut venue = PoolVenue::<Univ4>::new(
+        143,
         vec![mon_usdc(), other_market()],
         vec!["{}".to_owned(), "{}".to_owned()],
         rpc,
@@ -453,4 +454,26 @@ fn from_definition_propagates_inverted_flag() {
     assert!(market.clmm().inverted);
     assert_eq!(market.instrument, "UNIV4.143.CBBTCUSDC_500");
     assert_eq!((market.base_decimals, market.quote_decimals), (6, 8));
+}
+
+#[test]
+fn pool_of_requires_matching_pool_manager_address() {
+    let pools = vec![mon_usdc()];
+    let mut matching = swap(TICK + 2, 1_000, -1_000, 1);
+    assert_eq!(Univ4::pool_of(&pools, &matching), Some(0));
+
+    matching.address = Some("0x498581ff718922c3f8e6a244956af099b2652b2b".to_owned());
+    assert_eq!(Univ4::pool_of(&pools, &matching), None);
+
+    matching.address = None;
+    assert_eq!(Univ4::pool_of(&pools, &matching), None);
+}
+
+#[test]
+fn pool_venue_scopes_archive_lock_by_chain() {
+    let rpc = EvmRpcClient::new("http://127.0.0.1:1".to_owned(), None, 1).unwrap();
+    let monad = PoolVenue::<Univ4>::new(143, vec![mon_usdc()], vec!["{}".to_owned()], rpc.clone());
+    let base = PoolVenue::<Univ4>::new(8453, vec![mon_usdc()], vec!["{}".to_owned()], rpc);
+    assert_eq!(monad.lock_category().as_deref(), Some("chain-143"));
+    assert_eq!(base.lock_category().as_deref(), Some("chain-8453"));
 }

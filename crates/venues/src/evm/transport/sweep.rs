@@ -116,8 +116,12 @@ impl RpcTransport {
                 &format!("fatal sweep nonce {nonce}"),
                 self.config.pending_timeout,
             )?;
-            self.gas_spent
-                .charge(gas_limit, receipt["effectiveGasPrice"].as_str());
+            self.gas_spent.charge_for_chain(
+                self.chain_id,
+                gas_limit,
+                receipt["gasUsed"].as_str(),
+                receipt["effectiveGasPrice"].as_str(),
+            );
             nonce = nonce
                 .checked_add(1)
                 .ok_or_else(|| error("nonce overflow"))?;
@@ -300,8 +304,12 @@ impl RpcTransport {
             .nullable::<Value>("eth_sendRawTransactionSync", json!([hex_data(&raw)]))
         {
             Ok(Some(receipt)) => {
-                self.gas_spent
-                    .charge(REPLACEMENT_NOOP_GAS, receipt["effectiveGasPrice"].as_str());
+                self.gas_spent.charge_for_chain(
+                    self.chain_id,
+                    REPLACEMENT_NOOP_GAS,
+                    receipt["gasUsed"].as_str(),
+                    receipt["effectiveGasPrice"].as_str(),
+                );
                 self.pending.remove(&tx.hash);
                 Ok(SettledAs::Replaced)
             }

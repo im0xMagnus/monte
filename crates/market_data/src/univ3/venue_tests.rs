@@ -101,7 +101,7 @@ fn mon_usdc() -> Univ3Market {
 
 fn venue() -> PoolVenue<Univ3> {
     let rpc = EvmRpcClient::new("http://127.0.0.1:1".to_owned(), None, 1).unwrap();
-    PoolVenue::<Univ3>::new(vec![mon_usdc()], vec!["{}".to_owned()], rpc)
+    PoolVenue::<Univ3>::new(143, vec![mon_usdc()], vec!["{}".to_owned()], rpc)
 }
 
 fn seeded() -> PoolStates {
@@ -258,7 +258,7 @@ async fn verify_skips_old_blocks_and_logs_rpc_errors_for_recent_blocks() {
     });
 
     let rpc = EvmRpcClient::new(format!("http://{addr}"), None, 1).unwrap();
-    let venue = PoolVenue::<Univ3>::new(vec![mon_usdc()], vec!["{}".to_owned()], rpc);
+    let venue = PoolVenue::<Univ3>::new(143, vec![mon_usdc()], vec!["{}".to_owned()], rpc);
     let mut state = seeded();
 
     let old = BlockRef {

@@ -30,6 +30,19 @@ fn validate_required_address(
     }
 }
 
+fn validate_contract_address(
+    value: Option<&str>,
+    path: &str,
+    errors: &mut Vec<ValidationError>,
+) -> Option<String> {
+    let address = validate_required_address(value, path, errors)?;
+    if address == ZERO_ADDRESS {
+        errors.push(ValidationError::new(path, "must not be the zero address"));
+        return None;
+    }
+    Some(address)
+}
+
 fn validate_clmm_chain_id(
     chain_id: Option<u64>,
     instrument: Option<&InstrumentId>,
@@ -38,10 +51,15 @@ fn validate_clmm_chain_id(
     if chain_id == Some(0) {
         errors.push(ValidationError::new("venue.chain_id", "must be positive"));
     }
-    if let (Some(explicit), Some(inst_chain)) = (
-        chain_id,
-        instrument.and_then(|id| parse_clmm_instrument_chain_id(id.as_str())),
-    ) && explicit != inst_chain
+    let inst_chain = instrument.and_then(|id| parse_clmm_instrument_chain_id(id.as_str()));
+    if inst_chain == Some(0) {
+        errors.push(ValidationError::new(
+            "venue.instrument",
+            "chain_id in instrument must be positive",
+        ));
+    }
+    if let (Some(explicit), Some(inst_chain)) = (chain_id, inst_chain)
+        && explicit != inst_chain
     {
         errors.push(ValidationError::new(
             "venue.chain_id",
@@ -55,10 +73,10 @@ pub(crate) fn validate_univ3_venue(venue: &Univ3VenueConfig, errors: &mut Vec<Va
     validate_clmm_chain_id(venue.chain_id, venue.instrument.as_ref(), errors);
     validate_positive_option(venue.tick_size, "venue.tick_size", errors);
     if let Some(factory) = venue.factory_address.as_deref() {
-        validate_required_address(Some(factory), "venue.factory_address", errors);
+        validate_contract_address(Some(factory), "venue.factory_address", errors);
     }
-    validate_required_address(venue.pool_address.as_deref(), "venue.pool_address", errors);
-    validate_required_address(
+    validate_contract_address(venue.pool_address.as_deref(), "venue.pool_address", errors);
+    validate_contract_address(
         venue.executor_address.as_deref(),
         "venue.executor_address",
         errors,
@@ -88,7 +106,7 @@ pub(crate) fn validate_univ4_venue(venue: &Univ4VenueConfig, errors: &mut Vec<Va
     validate_clmm_chain_id(venue.chain_id, venue.instrument.as_ref(), errors);
     validate_positive_option(venue.tick_size, "venue.tick_size", errors);
     if let Some(manager) = venue.pool_manager_address.as_deref() {
-        validate_required_address(Some(manager), "venue.pool_manager_address", errors);
+        validate_contract_address(Some(manager), "venue.pool_manager_address", errors);
     }
     let c0 = validate_required_address(venue.currency0.as_deref(), "venue.currency0", errors);
     let c1 = validate_required_address(venue.currency1.as_deref(), "venue.currency1", errors);
@@ -139,7 +157,7 @@ pub(crate) fn validate_univ4_venue(venue: &Univ4VenueConfig, errors: &mut Vec<Va
         }
         Some(_) => {}
     }
-    validate_required_address(
+    validate_contract_address(
         venue.executor_address.as_deref(),
         "venue.executor_address",
         errors,
@@ -245,5 +263,56 @@ mod tests {
         let mut v3_errors = Vec::new();
         validate_univ3_venue(&v3, &mut v3_errors);
         assert!(v3_errors.is_empty(), "{v3_errors:?}");
+    }
+
+    #[test]
+    fn rejects_zero_contract_addresses_and_zero_inferred_chain_id() {
+        assert_eq!(parse_clmm_instrument_chain_id("UNIV3.143"), None);
+        assert_eq!(parse_clmm_instrument_chain_id("UNIV3.143."), None);
+        assert_eq!(
+            parse_clmm_instrument_chain_id("UNIV3.143.MONUSDC_3000.EXTRA"),
+            None
+        );
+        assert_eq!(
+            parse_clmm_instrument_chain_id("UNIV3.143.MONUSDC_3000"),
+            Some(143)
+        );
+
+        let mut v4 = valid_v4();
+        v4.instrument = Some(InstrumentId::from("UNIV4.0.MONUSDC_500"));
+        v4.pool_manager_address = Some(ZERO_ADDRESS.to_owned());
+        v4.executor_address = Some(ZERO_ADDRESS.to_owned());
+        let mut errors = Vec::new();
+        validate_univ4_venue(&v4, &mut errors);
+        let paths: Vec<_> = errors.iter().map(|e| e.path.as_str()).collect();
+        assert!(paths.contains(&"venue.instrument"), "{errors:?}");
+        assert!(paths.contains(&"venue.pool_manager_address"), "{errors:?}");
+        assert!(paths.contains(&"venue.executor_address"), "{errors:?}");
+
+        let v3 = Univ3VenueConfig {
+            instrument: Some(InstrumentId::from("UNIV3.0.MONUSDC_3000")),
+            chain_id: None,
+            tick_size: Some(0.001),
+            factory_address: Some(ZERO_ADDRESS.to_owned()),
+            pool_address: Some(ZERO_ADDRESS.to_owned()),
+            executor_address: Some(ZERO_ADDRESS.to_owned()),
+            range_tick_spacings: Some(1),
+            pending_timeout_secs: None,
+            shutdown_grace_secs: None,
+            max_order_quantity: None,
+            max_order_quote_notional: None,
+            target_base_quantity: Some(10.0),
+            private_key_env: None,
+        };
+        let mut v3_errors = Vec::new();
+        validate_univ3_venue(&v3, &mut v3_errors);
+        let v3_paths: Vec<_> = v3_errors.iter().map(|e| e.path.as_str()).collect();
+        assert!(v3_paths.contains(&"venue.instrument"), "{v3_errors:?}");
+        assert!(v3_paths.contains(&"venue.factory_address"), "{v3_errors:?}");
+        assert!(v3_paths.contains(&"venue.pool_address"), "{v3_errors:?}");
+        assert!(
+            v3_paths.contains(&"venue.executor_address"),
+            "{v3_errors:?}"
+        );
     }
 }

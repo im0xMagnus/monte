@@ -100,6 +100,10 @@ pub(crate) fn parse_clmm_instrument_chain_id(instrument: &str) -> Option<u64> {
     let mut parts = instrument.split('.');
     let _venue = parts.next()?;
     let chain = parts.next()?;
+    let symbol = parts.next()?;
+    if symbol.is_empty() || parts.next().is_some() {
+        return None;
+    }
     chain.parse::<u64>().ok()
 }
 
