@@ -114,10 +114,13 @@ pub(crate) fn load_packets<V: OnchainReplay>(
     end_ns: Timestamp,
     require_end_coverage: bool,
     continuation: Option<&mut ReplayContinuation>,
+    #[cfg(feature = "profiling")] mut profile: Option<&mut super::HistoricalReplayProfile>,
 ) -> Result<Vec<MarketDataPacket>> {
     let start = i64::try_from(start_ns)?;
     let end = i64::try_from(end_ns)?;
     let continuing = continuation.as_ref().is_some_and(|state| state.initialized);
+    #[cfg(feature = "profiling")]
+    let avro_start = super::replay_profile_start(profile.as_deref());
 
     let mut packets = Vec::new();
     // Used when this replay is not continuous; otherwise the seeded book and
@@ -210,6 +213,8 @@ pub(crate) fn load_packets<V: OnchainReplay>(
     if let Some(last) = rows.last() {
         state.last_position = Some(V::row_position(last));
     }
+    #[cfg(feature = "profiling")]
+    super::record_replay_avro_read(profile.as_deref_mut(), avro_start, rows.len());
 
     packets.extend(collect_packets(
         rows,
@@ -222,7 +227,7 @@ pub(crate) fn load_packets<V: OnchainReplay>(
             Ok(updates)
         },
         #[cfg(feature = "profiling")]
-        None,
+        profile.as_deref_mut(),
     )?);
 
     if let Some(state) = continuation {
