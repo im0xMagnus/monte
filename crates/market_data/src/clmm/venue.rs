@@ -569,6 +569,25 @@ impl<P: ClmmProtocol> OnchainVenue for PoolVenue<P> {
             let pool = &self.pools[index];
             match result {
                 Ok(chain) => {
+                    if chain.dynamic_fee_pips.is_some()
+                        && state.books[index].pool().dynamic_fee_pips != chain.dynamic_fee_pips
+                        && let Err(error) =
+                            state.books[index].set_dynamic_fee_pips(chain.dynamic_fee_pips)
+                    {
+                        eprintln!(
+                            "{} {}: updating dynamic fee after block {} failed: {error:#}",
+                            P::VENUE,
+                            pool.instrument(),
+                            at.number
+                        );
+                        needs_full.push(index);
+                        continue;
+                    }
+                    if chain.unstaked_fee_pips.is_some()
+                        && state.books[index].pool().unstaked_fee_pips != chain.unstaked_fee_pips
+                    {
+                        state.books[index].set_unstaked_fee_pips(chain.unstaked_fee_pips);
+                    }
                     if !state.books[index]
                         .pool()
                         .matches_window(&chain, DEPTH_TICKS)

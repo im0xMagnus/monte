@@ -390,6 +390,7 @@ const config = withMermaid({
               { text: "Travix", link: "/venues/market-data/travix" },
               { text: "Uniswap v3 (UNIV3)", link: "/venues/market-data/univ3" },
               { text: "Uniswap v4 (UNIV4)", link: "/venues/market-data/univ4" },
+              { text: "Slipstream (SLIPSTREAM)", link: "/venues/market-data/slipstream" },
               { text: "Aftermath Perps (AFPERPS)", link: "/venues/market-data/aftermath-perps" },
               { text: "Extended", link: "/venues/market-data/extended" },
               { text: "Hyperliquid", link: "/venues/market-data/hyperliquid" },

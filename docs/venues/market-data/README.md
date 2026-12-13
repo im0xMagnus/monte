@@ -19,6 +19,7 @@ recorder.
 | [Travix](travix.md) | Off-chain | Levels (diffs) | No local cleaning | Live-only | Signals only | [Yes](../order-entry/travix.md) |
 | [Uniswap v3 (UNIV3)](univ3.md) | Ethereum, Monad, HyperEVM, Base, Arbitrum One, Elysium | Levels (AMM curve) | Atomic | Yes (RPC) | Yes (CLMM) | [Yes](../order-entry/univ3.md) |
 | [Uniswap v4 (UNIV4)](univ4.md) | Ethereum, Monad, HyperEVM, Base, Arbitrum One, Elysium | Levels (AMM curve) | Atomic | Yes (RPC) | Yes (CLMM) | [Yes](../order-entry/univ4.md) |
+| [Aerodrome / Aero Slipstream (SLIPSTREAM)](slipstream.md) | Base, Elysium | Levels (AMM curve) | Atomic | Yes (RPC) | Yes (CLMM) | No |
 | [Aftermath Perps (AFPERPS)](aftermath-perps.md) | Sui | Order by order | Atomic | Yes (gRPC / GraphQL) | Yes (OrderByOrder) | [Yes](../order-entry/aftermath-perps.md) |
 | [Extended](extended.md) | Starknet | Levels (diffs + BBO) | No local cleaning | Live-only | Yes (Levels) | [Yes](../order-entry/extended.md) |
 | [Hyperliquid](hyperliquid.md) | Hyperliquid | Levels (`l2` + `bbo`) | Book leads | Live-only | Yes (Levels) | [Yes](../order-entry/hyperliquid.md) |

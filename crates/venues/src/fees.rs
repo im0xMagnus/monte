@@ -214,6 +214,8 @@ mod tests {
             "BTCUSD",
             "TRAVIX.BTCUSDCP",
             "UNIV3.143.MONUSDC_10000",
+            // Slipstream suffixes tick spacing, not fee, and uses dynamic fees.
+            "SLIPSTREAM.99901.KNTQHYPE_200",
         ] {
             assert_eq!(fees(instrument), None, "{instrument}");
         }

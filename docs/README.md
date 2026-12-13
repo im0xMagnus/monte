@@ -63,6 +63,7 @@ and process layout.
 | Uniswap v4 (UNIV4) | [✓](venues/market-data/univ4.md) | [✓](venues/order-entry/univ4.md) | Ethereum, Monad, HyperEVM, Base, Arbitrum One, Elysium | Spot (AMM) | Levels, drawn from each pool |
 | Aftermath Perps (AFPERPS) | [✓](venues/market-data/aftermath-perps.md) | [✓](venues/order-entry/aftermath-perps.md) | Sui | Perpetual | Order by order |
 | Extended | [✓](venues/market-data/extended.md) | [✓](venues/order-entry/extended.md) | Starknet / Arc | Spot, perpetual | Levels |
+| Aerodrome / Aero Slipstream (SLIPSTREAM) | [✓](venues/market-data/slipstream.md) |  | Base, Elysium | Spot (AMM) | Levels, drawn from each pool |
 | Hyperliquid | [✓](venues/market-data/hyperliquid.md) | [✓](venues/order-entry/hyperliquid.md) | Hyperliquid | Perpetual | Levels |
 | Lighter | [✓](venues/market-data/lighter.md) | [✓](venues/order-entry/lighter.md) | Lighter | Perpetual | Levels |
 | ATLAS | [✓](venues/market-data/atlas.md) | [✓](venues/order-entry/atlas.md) | Off-chain | Spot, perpetual | Levels |

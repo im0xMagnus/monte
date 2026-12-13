@@ -151,6 +151,29 @@ impl PoolBook {
         }
     }
 
+    /// Update the live pool's dynamic swap fee (e.g. Slipstream `swapFeeManager`)
+    /// and recompute drawn levels cleanly.
+    pub(crate) fn set_dynamic_fee_pips(&mut self, fee: Option<u32>) -> Result<()> {
+        let previous = self.pool.dynamic_fee_pips;
+        self.pool.dynamic_fee_pips = fee;
+        match self.draw() {
+            Ok((bids, asks)) => {
+                self.bids = bids;
+                self.asks = asks;
+                Ok(())
+            }
+            Err(error) => {
+                self.pool.dynamic_fee_pips = previous;
+                Err(error)
+            }
+        }
+    }
+
+    /// Update the live pool's Slipstream unstaked LP fee skim (`unstakedFee()`).
+    pub(crate) fn set_unstaked_fee_pips(&mut self, fee: Option<u32>) {
+        self.pool.unstaked_fee_pips = fee;
+    }
+
     /// The whole book, best levels first, with the curve range each level
     /// covers.
     pub(crate) fn book_snapshot(&self, timestamp_ns: u64) -> BookSnapshot {
@@ -213,7 +236,10 @@ impl PoolBook {
         let from = (center - DEPTH_TICKS).max(MIN_TICK);
         let to = (center + DEPTH_TICKS + 1).min(MAX_TICK);
         let liquidity = self.pool.liquidity_by_tick(from, to)?;
-        let (bid_fee, ask_fee) = self.market.fees.swap_fees(self.pool.protocol_fee);
+        let (bid_fee, ask_fee) = self
+            .market
+            .fees
+            .swap_fees(self.pool.protocol_fee, self.pool.dynamic_fee_pips);
         // A direction whose fee takes the whole input trades nothing: it
         // shows no levels, rather than a zero or infinite price.
         let denominator = monte_venues::univ4::PIPS_DENOMINATOR;

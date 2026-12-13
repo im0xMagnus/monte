@@ -673,6 +673,7 @@ class DeploymentServicesTests(unittest.TestCase):
             ("crystal_recorder", {"market_address": "0x39fa"}, {"market_address": ""}),
             ("perpl_recorder", {"market_id": 10}, {"market_id": "10"}),
             ("univ3_recorder", {"chain_id": 143, "pool_address": "0x659b"}, {"pool_address": "0x659b"}),
+            ("slipstream_recorder", {"chain_id": 99901, "pool_address": "0x5ecb"}, {"pool_address": "0x5ecb"}),
             ("univ4_recorder", UNIV4_MON_USDC, {**UNIV4_MON_USDC, "chain_id": "143"}),
         ):
             recorder = {"name": "chain", "binary": binary}
@@ -815,6 +816,98 @@ class DeploymentServicesTests(unittest.TestCase):
                         "repo_path": "/srv/monte", "colo": "fal",
                         "recorders": [
                             {"name": "univ4", "binary": "univ4_recorder", "instruments": [bad_entry]}
+                        ],
+                    }
+                )
+
+    def test_slipstream_recorder_validation(self) -> None:
+        elysium_pool = {
+            "chain_id": 99901,
+            "pool_address": "0x5ecb73050f35d8bd67231512c3bef91ad0b3dcc7",
+        }
+        base_pool = {
+            "chain_id": 8453,
+            "pool_address": "0xb2cc224c1c9fee385f8ad6a55b4d94e92359dc59",
+        }
+        valid = {
+            **base_pool,
+            "factory_address": "0xade65c38cd4849adba595a4323a8c7ddfe89716a",
+            "expected_instrument": "SLIPSTREAM.8453.ETHUSDC_100",
+        }
+        cfg = DeploymentConfig.from_dict(
+            {
+                "repo_path": "/srv/monte", "colo": "fal",
+                "recorders": [{"name": "slipstream", "binary": "slipstream_recorder", "instruments": [valid]}],
+            }
+        )
+        self.assertEqual(cfg.recorders[0].instruments, (valid,))
+
+        for bad_entry in (
+            {**elysium_pool, "pool_manager_address": "0x1111111111111111111111111111111111111111"},
+            {**elysium_pool, "factory_address": ""},
+            {**elysium_pool, "factory_address": " 0x1111"},
+            {**elysium_pool, "factory_address": 123},
+            {**elysium_pool, "expected_instrument": ""},
+            {**elysium_pool, "expected_instrument": " SLIPSTREAM.99901.KNTQHYPE_200"},
+            {**elysium_pool, "expected_instrument": 123},
+        ):
+            with self.assertRaisesRegex(
+                ValueError,
+                r'recorder slipstream: invalid instrument .*"comment", "expected_instrument", "factory_address"',
+            ):
+                DeploymentConfig.from_dict(
+                    {
+                        "repo_path": "/srv/monte", "colo": "fal",
+                        "recorders": [
+                            {"name": "slipstream", "binary": "slipstream_recorder", "instruments": [bad_entry]}
+                        ],
+                    }
+                )
+
+        with self.assertRaisesRegex(ValueError, "one recorder records one chain"):
+            DeploymentConfig.from_dict(
+                {
+                    "repo_path": "/srv/monte", "colo": "fal",
+                    "recorders": [
+                        {
+                            "name": "slipstream",
+                            "binary": "slipstream_recorder",
+                            "instruments": [base_pool, elysium_pool],
+                        }
+                    ],
+                }
+            )
+
+        for invalid_entry, expected_msg in (
+            ({**elysium_pool, "chain_id": 0}, "chain_id must be positive"),
+            (
+                {**elysium_pool, "pool_address": "0x0000000000000000000000000000000000000000"},
+                "pool_address must not be the zero address",
+            ),
+            ({**elysium_pool, "pool_address": "0x0"}, "pool_address must not be the zero address"),
+            (
+                {**elysium_pool, "factory_address": "0x0000000000000000000000000000000000000000"},
+                "factory_address must not be the zero address",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "UNIV3.99901.KNTQHYPE_200"},
+                r"expected_instrument must match SLIPSTREAM\.99901\.",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "SLIPSTREAM.8453.KNTQHYPE_200"},
+                r"expected_instrument must match SLIPSTREAM\.99901\.",
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, f"recorder slipstream: invalid instrument .*{expected_msg}"):
+                DeploymentConfig.from_dict(
+                    {
+                        "repo_path": "/srv/monte", "colo": "fal",
+                        "recorders": [
+                            {
+                                "name": "slipstream",
+                                "binary": "slipstream_recorder",
+                                "instruments": [invalid_entry],
+                            }
                         ],
                     }
                 )

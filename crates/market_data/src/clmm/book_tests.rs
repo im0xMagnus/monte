@@ -30,6 +30,8 @@ fn pool_at(tick: i32, liquidity: u128) -> PoolState {
         tick,
         liquidity: 0,
         protocol_fee: 0,
+        dynamic_fee_pips: None,
+        unstaked_fee_pips: None,
         net: BTreeMap::new(),
     };
     pool.modify(-324_000, -322_000, liquidity as i128).unwrap();
@@ -623,4 +625,26 @@ fn a_fee_that_takes_the_whole_input_empties_its_side() {
             );
         }
     }
+}
+
+#[test]
+fn slipstream_dynamic_fee_reprices_book_when_updated() {
+    let market = ClmmMarket {
+        instrument: "SLIPSTREAM.99901.KNTQHYPE_200".to_owned(),
+        fees: Fees::Slipstream { default_fee: 2168 },
+        inverted: true,
+        ..mon_usdc()
+    };
+    let mut pool = pool_at(TICK, L);
+    pool.dynamic_fee_pips = Some(2168);
+    let mut book = PoolBook::new(market, pool).unwrap();
+    let wide_ask = book.asks().values().next().unwrap().price;
+    let wide_bid = book.bids().values().next_back().unwrap().price;
+    assert!(wide_bid < wide_ask);
+
+    // Tightening dynamic fee narrows the spread (higher bid, lower ask).
+    book.set_dynamic_fee_pips(Some(500)).unwrap();
+    let tight_ask = book.asks().values().next().unwrap().price;
+    let tight_bid = book.bids().values().next_back().unwrap().price;
+    assert!(tight_bid > wide_bid && tight_ask < wide_ask);
 }

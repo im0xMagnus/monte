@@ -12,7 +12,8 @@ venue's native IDs and names the market itself: Hyperliquid takes
 ``{"coin": "xyz:ANT"}``, Lighter ``{"market_index": 91}``, ATLAS
 ``{"market_id": 4294967297}``, Kuru, KURU2, and
 Crystal ``{"market_address": "0x..."}``, Perpl ``{"market_id": 10}``,
-Uniswap v3 ``{"chain_id": 143, "pool_address": "0x..."}``, Uniswap v4 the
+Uniswap v3 ``{"chain_id": 143, "pool_address": "0x..."}``, Aerodrome / Aero
+Slipstream ``{"chain_id": 99901, "pool_address": "0x..."}``, Uniswap v4 the
 pool ID and the key it hashes from (``chain_id``, ``pool_id``, ``currency0``,
 ``currency1``, ``fee``, ``tick_spacing``, ``hooks``), and Binance and Bybit,
 whose symbols repeat across spot and perpetuals, ``{"category": "spot",
@@ -64,6 +65,7 @@ NATIVE_ID_RECORDERS: dict[str, dict[str, type]] = {
     "perpl_recorder": {"market_id": int},
     # A pool is named within its chain, so the chain is part of its native ID.
     "univ3_recorder": {"chain_id": int, "pool_address": str},
+    "slipstream_recorder": {"chain_id": int, "pool_address": str},
     # A v4 pool's ID is its key's hash, so the key is listed with it.
     "univ4_recorder": {
         "chain_id": int,
@@ -109,8 +111,8 @@ COMMENT_KEY = "comment"
 EXPECTED_INSTRUMENT_KEY = "expected_instrument"
 FACTORY_ADDRESS_KEY = "factory_address"
 POOL_MANAGER_ADDRESS_KEY = "pool_manager_address"
-_EXPECTED_INSTRUMENT_RECORDERS = {"univ3_recorder", "univ4_recorder"}
-_FACTORY_ADDRESS_RECORDERS = {"univ3_recorder"}
+_EXPECTED_INSTRUMENT_RECORDERS = {"univ3_recorder", "univ4_recorder", "slipstream_recorder"}
+_FACTORY_ADDRESS_RECORDERS = {"univ3_recorder", "slipstream_recorder"}
 _POOL_MANAGER_ADDRESS_RECORDERS = {"univ4_recorder"}
 
 
@@ -167,6 +169,8 @@ def parse_instruments(name: str, binary: str, value: Any) -> tuple[Any, ...]:
             )
         if binary == "univ4_recorder":
             _check_univ4_pool_id(name, item)
+        elif binary == "slipstream_recorder":
+            _check_slipstream_entry(name, item)
         market = {key: item[key] for key in native_keys}
         if market in seen:
             raise ValueError(f"recorder {name}: instrument {market} is listed twice")
@@ -179,6 +183,35 @@ def parse_instruments(name: str, binary: str, value: Any) -> tuple[Any, ...]:
             f"recorder {name}: instruments name chains {chains}; one recorder records one chain"
         )
     return tuple(instruments)
+
+
+def _is_zero_address(value: str) -> bool:
+    stripped = value.lower()
+    return stripped.startswith("0x") and len(stripped) > 2 and all(ch == "0" for ch in stripped[2:])
+
+
+def _check_slipstream_entry(name: str, item: dict[str, Any]) -> None:
+    """Validate Slipstream-specific invariants matching #784 CLMM validation."""
+    chain_id = item["chain_id"]
+    if chain_id <= 0:
+        raise ValueError(f"recorder {name}: invalid instrument {item!r}; chain_id must be positive")
+    if _is_zero_address(item["pool_address"]):
+        raise ValueError(
+            f"recorder {name}: invalid instrument {item!r}; pool_address must not be the zero address"
+        )
+    factory_address = item.get(FACTORY_ADDRESS_KEY)
+    if factory_address is not None and _is_zero_address(factory_address):
+        raise ValueError(
+            f"recorder {name}: invalid instrument {item!r}; factory_address must not be the zero address"
+        )
+    expected = item.get(EXPECTED_INSTRUMENT_KEY)
+    if expected is not None:
+        parts = expected.split(".")
+        if len(parts) != 3 or parts[0] != "SLIPSTREAM" or parts[1] != str(chain_id) or not parts[2]:
+            raise ValueError(
+                f"recorder {name}: invalid instrument {item!r}; expected_instrument must match "
+                f"SLIPSTREAM.{chain_id}.<symbol>"
+            )
 
 
 def _check_univ4_pool_id(name: str, item: dict[str, Any]) -> None:
