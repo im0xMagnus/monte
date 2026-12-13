@@ -170,10 +170,10 @@ Shared on-chain recorder setup: [On-chain Venue Recording](../../operations/reco
   }
   ```
 
-  `"comment"` is optional and ignored by the recorder; `"pool_manager_address"` optionally overrides the chain's default `PoolManager`; `"expected_instrument"` is optional and asserts the resolved instrument ID at startup. For manual runs or backfills, pass the same `{"instruments": [...]}` object via `MARKET_DATA_RECORDED_INSTRUMENTS`. Restart `monte-recorder-univ4` after changing `instruments`.
+  `"comment"` is optional and ignored by the recorder; `"pool_manager_address"` optionally overrides the chain's default `PoolManager`; `"expected_instrument"` is optional and asserts the resolved instrument ID at startup. For manual runs or backfills, pass the same `{"instruments": [...]}` object via `MARKET_DATA_RECORDED_INSTRUMENTS`. Restart `monte-recorder-<name>` after changing `instruments`.
 
 - **Chain selection & environment variables:**
-  - Every entry in `instruments` must name the same chain (deployment validation and the recorder both refuse a unit that mixes chains). That chain picks the RPC variables and default `PoolManager`, and the RPC must serve that chain (`eth_chainId`) or the recorder refuses to start.
+  - Every entry in `instruments` must name the same chain (deployment validation and the recorder both refuse a unit that mixes chains). To record another chain on the same host, add a separate recorder entry with a distinct `"name"` (for example `"univ4-base"` with `"binary": "univ4_recorder"`). That chain picks the RPC variables and default `PoolManager`, and the RPC must serve that chain (`eth_chainId`) or the recorder refuses to start.
   - Keep RPC URLs (which may contain an API key) in `/etc/monte/monte.env`, not in the unit's `extra_env`, which deployment copies into the checked-in services config's generated example. Unknown chains are refused at startup (`onchain::resolve::chain_rpc` / `clmm::require_chain`).
 
   | Chain | ID | Native | UniV4 `PoolManager` | HTTP RPC Var (default) | Websocket Env Var (default) |
