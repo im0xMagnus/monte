@@ -3,7 +3,7 @@
 //! Elysium) + `fee()` / `unstakedFee()`, and inverted-book support, sharing
 //! `Swap`/`Mint`/`Burn` event decoding with [`crate::univ3`].
 use super::SlipstreamMarket;
-use super::chain::read_pool as read_pool_state;
+use super::chain::{read_fees as read_pool_fees, read_pool as read_pool_state};
 use super::store::{
     INCREMENTAL, SNAPSHOT, StoredSnapshot, from_stored_row, from_stored_snapshot, to_stored_row,
     to_stored_snapshot,
@@ -198,13 +198,15 @@ impl ClmmProtocol for Slipstream {
         read_pool_state(rpc, pool, block, half_width).await
     }
 
+    const HAS_DYNAMIC_FEES: bool = true;
+
     fn to_snapshot(
         pool: &PoolState,
         timestamp_ns: i64,
         block_number: u64,
         block_hash: &str,
     ) -> Result<StoredSnapshot> {
-        to_stored_snapshot(pool, 0, 0, timestamp_ns, block_number, block_hash)
+        to_stored_snapshot(pool, timestamp_ns, block_number, block_hash)
     }
 
     fn from_snapshot(snapshot: &StoredSnapshot) -> Result<PoolState> {
@@ -217,6 +219,16 @@ impl ClmmProtocol for Slipstream {
 
     fn snapshot_timestamp_ns(snapshot: &StoredSnapshot) -> i64 {
         snapshot.snapshot_timestamp_ns
+    }
+
+    async fn read_fees(
+        rpc: &EvmRpcClient,
+        pool: &SlipstreamMarket,
+        block: &JsonValue,
+    ) -> Result<Option<(u32, u32)>> {
+        read_pool_fees(rpc, &pool.pool_address, block)
+            .await
+            .map(Some)
     }
 }
 

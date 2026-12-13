@@ -48,14 +48,16 @@ pub(crate) fn from_stored_row(row: &StoredEvent) -> Result<(PoolEvent, EventCont
 
 pub(crate) fn to_stored_snapshot(
     pool: &PoolState,
-    default_fee: u32,
-    default_unstaked_fee: u32,
     snapshot_timestamp_ns: i64,
     block_number: u64,
     block_hash: &str,
 ) -> Result<StoredSnapshot> {
-    let fee = pool.dynamic_fee_pips.unwrap_or(default_fee);
-    let unstaked_fee = pool.unstaked_fee_pips.unwrap_or(default_unstaked_fee);
+    let fee = pool
+        .dynamic_fee_pips
+        .context("Slipstream snapshot requires dynamic_fee_pips")?;
+    let unstaked_fee = pool
+        .unstaked_fee_pips
+        .context("Slipstream snapshot requires unstaked_fee_pips")?;
     Ok(StoredSnapshot {
         snapshot_timestamp_ns,
         block_number: i64::try_from(block_number)?,
@@ -123,11 +125,44 @@ mod tests {
             unstaked_fee_pips: Some(100_000),
             net: BTreeMap::from([(58200, 100), (58600, -100)]),
         };
-        let row = to_stored_snapshot(&pool, 0, 0, 42, 22_984_265, "0xdead").unwrap();
+        let row = to_stored_snapshot(&pool, 42, 22_984_265, "0xdead").unwrap();
         assert_eq!((row.fee, row.unstaked_fee), (2168, 100_000));
         let val = apache_avro::to_value(&row).unwrap().resolve(&SNAPSHOT).unwrap();
         let back: StoredSnapshot = apache_avro::from_value(&val).unwrap();
         assert_eq!(back, row);
         assert_eq!(from_stored_snapshot(&back).unwrap(), pool);
+    }
+
+    #[test]
+    fn snapshot_requires_both_fee_fields_and_rejects_negative_values() {
+        let mut missing_dynamic = PoolState::empty();
+        missing_dynamic.unstaked_fee_pips = Some(0);
+        let err = to_stored_snapshot(&missing_dynamic, 42, 10, "0xdead").unwrap_err();
+        assert!(format!("{err:#}").contains("dynamic_fee_pips"), "{err:#}");
+
+        let mut missing_unstaked = PoolState::empty();
+        missing_unstaked.dynamic_fee_pips = Some(500);
+        let err = to_stored_snapshot(&missing_unstaked, 42, 10, "0xdead").unwrap_err();
+        assert!(format!("{err:#}").contains("unstaked_fee_pips"), "{err:#}");
+
+        let valid = StoredSnapshot {
+            snapshot_timestamp_ns: 42,
+            block_number: 10,
+            block_hash: "0xdead".to_owned(),
+            sqrt_price_x96: "0".to_owned(),
+            tick: 0,
+            liquidity: "0".to_owned(),
+            fee: -1,
+            unstaked_fee: 0,
+            ticks: Vec::new(),
+        };
+        assert!(from_stored_snapshot(&valid).is_err());
+
+        let neg_unstaked = StoredSnapshot {
+            fee: 500,
+            unstaked_fee: -1,
+            ..valid
+        };
+        assert!(from_stored_snapshot(&neg_unstaked).is_err());
     }
 }

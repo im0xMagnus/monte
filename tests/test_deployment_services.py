@@ -673,7 +673,7 @@ class DeploymentServicesTests(unittest.TestCase):
             ("crystal_recorder", {"market_address": "0x39fa"}, {"market_address": ""}),
             ("perpl_recorder", {"market_id": 10}, {"market_id": "10"}),
             ("univ3_recorder", {"chain_id": 143, "pool_address": "0x659b"}, {"pool_address": "0x659b"}),
-            ("slipstream_recorder", {"chain_id": 99901, "pool_address": "0x5ecb"}, {"pool_address": "0x5ecb"}),
+            ("slipstream_recorder", {"chain_id": 99901, "pool_address": "0x5ecb73050f35d8bd67231512c3bef91ad0b3dcc7"}, {"pool_address": "0x5ecb73050f35d8bd67231512c3bef91ad0b3dcc7"}),
             ("univ4_recorder", UNIV4_MON_USDC, {**UNIV4_MON_USDC, "chain_id": "143"}),
         ):
             recorder = {"name": "chain", "binary": binary}
@@ -879,15 +879,63 @@ class DeploymentServicesTests(unittest.TestCase):
             )
 
         for invalid_entry, expected_msg in (
-            ({**elysium_pool, "chain_id": 0}, "chain_id must be positive"),
+            ({**elysium_pool, "chain_id": 0}, "chain_id must be one of 8453, 99901"),
             (
                 {**elysium_pool, "pool_address": "0x0000000000000000000000000000000000000000"},
                 "pool_address must not be the zero address",
             ),
-            ({**elysium_pool, "pool_address": "0x0"}, "pool_address must not be the zero address"),
+            ({**elysium_pool, "pool_address": "0x0"}, "pool_address must be a 0x-prefixed 40-hex EVM address"),
             (
                 {**elysium_pool, "factory_address": "0x0000000000000000000000000000000000000000"},
                 "factory_address must not be the zero address",
+            ),
+            (
+                {**elysium_pool, "chain_id": 143},
+                r"chain_id must be one of 8453, 99901",
+            ),
+            (
+                {**elysium_pool, "chain_id": True},
+                r"slipstream_recorder takes ",
+            ),
+            (
+                {**elysium_pool, "pool_address": "0x5ecb"},
+                r"pool_address must be a 0x-prefixed 40-hex EVM address",
+            ),
+            (
+                {**elysium_pool, "pool_address": "0X5ecb73050f35d8bd67231512c3bef91ad0b3dcc7"},
+                r"pool_address must be a 0x-prefixed 40-hex EVM address",
+            ),
+            (
+                {**elysium_pool, "pool_address": "0x" + "g" * 40},
+                r"pool_address must be a 0x-prefixed 40-hex EVM address",
+            ),
+            (
+                {**elysium_pool, "factory_address": "0x1234"},
+                r"factory_address must be a 0x-prefixed 40-hex EVM address",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "SLIPSTREAM.99901.KNTQ HYPE_200"},
+                r"expected_instrument must match SLIPSTREAM\.99901\.",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "SLIPSTREAM.99901.KNTQ\tHYPE_200"},
+                r"expected_instrument must match SLIPSTREAM\.99901\.",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "SLIPSTREAM.99901.KNTQHYPE_200\n"},
+                r"slipstream_recorder takes ",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "SLIPSTREAM.99901.KNTQHYPE"},
+                r"expected_instrument must match SLIPSTREAM\.99901\.",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "SLIPSTREAM.99901.KNTQHYPE_0"},
+                r"expected_instrument must match SLIPSTREAM\.99901\.",
+            ),
+            (
+                {**elysium_pool, "expected_instrument": "SLIPSTREAM.99901._200"},
+                r"expected_instrument must match SLIPSTREAM\.99901\.",
             ),
             (
                 {**elysium_pool, "expected_instrument": "UNIV3.99901.KNTQHYPE_200"},

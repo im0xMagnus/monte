@@ -45,24 +45,6 @@ pub const UNIV3_STORAGE: PoolStorageLayout = PoolStorageLayout {
     tick_bitmap: 6,
 };
 
-/// Aerodrome Slipstream (`CLPool`) storage slots on Base (`8453`)
-/// (slots `11..14` hold gauge reward fields; `15` holds `stakedLiquidity`, `16` total active `liquidity`).
-pub const BASE_SLIPSTREAM_STORAGE: PoolStorageLayout = PoolStorageLayout {
-    slot0: 6,
-    liquidity: 16,
-    ticks: 17,
-    tick_bitmap: 18,
-};
-
-/// Aerodrome Slipstream (`CLPool`) storage slots verified on Elysium (`99901`)
-/// (`slot 12` holds `stakedLiquidity`; `slot 13` holds total active `liquidity`).
-pub const ELYSIUM_SLIPSTREAM_STORAGE: PoolStorageLayout = PoolStorageLayout {
-    slot0: 6,
-    liquidity: 13,
-    ticks: 14,
-    tick_bitmap: 15,
-};
-
 /// `slot0`: `sqrtPriceX96` (160 bits), `tick` (24, signed), then oracle and
 /// protocol-fee fields this venue does not read.
 pub const SLOT0_SLOT: u128 = UNIV3_STORAGE.slot0;
@@ -167,5 +149,47 @@ mod tests {
         expected.update(uint_word(6));
         let expected: Word = expected.finalize().into();
         assert_eq!(tick_bitmap_slot(-22), expected);
+    }
+
+    #[test]
+    fn slipstream_storage_slots_and_slot0_decode_handle_bounds() {
+        let negative_word = int_word(-22);
+        let mut expected_bitmap = Keccak256::new();
+        expected_bitmap.update(negative_word);
+        expected_bitmap.update(uint_word(15));
+        assert_eq!(
+            tick_bitmap_slot_at(15, -22),
+            Word::from(expected_bitmap.finalize())
+        );
+
+        let mut expected_tick = Keccak256::new();
+        expected_tick.update(int_word(-887_200));
+        expected_tick.update(uint_word(17));
+        assert_eq!(
+            tick_slot_at(17, -887_200),
+            Word::from(expected_tick.finalize())
+        );
+
+        // Zero word is uninitialized with tick 0.
+        let zero = Slot0::decode(&[0u8; 32]);
+        assert!(!zero.is_initialized());
+        assert_eq!(zero.tick, 0);
+
+        // Negative int24 min (-8_388_608 = 0x800000) in bytes 9..12.
+        let mut min_tick_word = [0u8; 32];
+        min_tick_word[9] = 0x80;
+        min_tick_word[31] = 1;
+        let min_slot0 = Slot0::decode(&min_tick_word);
+        assert!(min_slot0.is_initialized());
+        assert_eq!(min_slot0.tick, -8_388_608);
+
+        // Positive int24 max (8_388_607 = 0x7fffff) in bytes 9..12.
+        let mut max_tick_word = [0u8; 32];
+        max_tick_word[9] = 0x7f;
+        max_tick_word[10] = 0xff;
+        max_tick_word[11] = 0xff;
+        max_tick_word[31] = 1;
+        let max_slot0 = Slot0::decode(&max_tick_word);
+        assert_eq!(max_slot0.tick, 8_388_607);
     }
 }

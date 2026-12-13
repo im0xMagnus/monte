@@ -46,7 +46,7 @@ corrections below.
 
 | | Coalesced level books | Order-by-order books |
 | --- | --- | --- |
-| Venues | Binance, Bitget, Bybit, CDC, Coinbase, Databento (`mbp-1`, `cmbp-1`, `mbp-10`), Gate, HelloTrade, Hyperliquid, Kraken, KuCoin, Lighter, OKX, Polymarket, Pyth Pro, Upbit; and UNIV3 and UNIV4, whose levels are drawn from each pool's liquidity on chain | Crystal, KURU2, Perpl, Databento MBO (`XNAS.DBMBO.*`, `ARCX.DBMBO.*`, `BATS.DBMBO.*`, `XNYS.DBMBO.*`, `EDGX.DBMBO.*`), and Kuru (retired; archived data only) |
+| Venues | Binance, Bitget, Bybit, CDC, Coinbase, Databento (`mbp-1`, `cmbp-1`, `mbp-10`), Gate, HelloTrade, Hyperliquid, Kraken, KuCoin, Lighter, OKX, Polymarket, Pyth Pro, Upbit; and SLIPSTREAM, UNIV3, and UNIV4, whose levels are drawn from each pool's liquidity on chain | Crystal, KURU2, Perpl, Databento MBO (`XNAS.DBMBO.*`, `ARCX.DBMBO.*`, `BATS.DBMBO.*`, `XNYS.DBMBO.*`, `EDGX.DBMBO.*`), and Kuru (retired; archived data only) |
 | Book | Aggregate price levels, sent on a cadence | Rebuilt from each order's create, change, cancel, and fill, from finalized blocks |
 | Trades | A separate stream, so a trade can arrive before the book update it causes | Carried with the order change they cause |
 | Cadence | Fixed throttle, such as 100 ms | Block time |
@@ -83,7 +83,7 @@ are in [Timestamps](timestamps.md).
 - **Deep level venues are capped at `max_book_depth_bps`** from the midpoint,
   200 bps by default (Binance, Bitget, Bybit, CDC, Coinbase, Gate, Kraken,
   KuCoin, Lighter, OKX,
-  UNIV3, UNIV4); see [Feed settings](strategies/config.md#feed-settings).
+  SLIPSTREAM, UNIV3, UNIV4); see [Feed settings](strategies/config.md#feed-settings).
   Venues often send far deeper books; see
   [How far a book reaches](../architecture/venue-book-messages.md#how-far-a-book-reaches).
 - **Shallow or bounded-range level venues** (HelloTrade, Hyperliquid,
@@ -145,7 +145,7 @@ dispatching the trade callback:
 | Off | Pyth Pro | Resolves to `SourceExchange::Other`, and publishes no trades |
 | Off | Databento | Non-MBO resolves to `SourceExchange::Other` and MBO to `SourceExchange::DatabentoMbo`; neither applies trades to its book |
 | Not needed | Crystal, KURU2, Perpl, Kuru | Order updates already carry the book change |
-| Not needed | UNIV3, UNIV4 | Each swap's level changes follow its trade in the same packet |
+| Not needed | SLIPSTREAM, UNIV3, UNIV4 | Each swap's level changes follow its trade in the same packet |
 
 The timing evidence is in
 [Handling Leading Trades](../analysis/leading-trades.md).

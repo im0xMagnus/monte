@@ -152,15 +152,31 @@ impl PoolBook {
     }
 
     /// Update the live pool's dynamic swap fee (e.g. Slipstream `swapFeeManager`)
-    /// and recompute drawn levels cleanly.
-    pub(crate) fn set_dynamic_fee_pips(&mut self, fee: Option<u32>) -> Result<()> {
+    /// and return any level diff (`MultiLevelBookUpdate`) between the previous
+    /// and newly drawn books. Rolls back `dynamic_fee_pips` cleanly on `Err`.
+    pub(crate) fn set_dynamic_fee_pips(
+        &mut self,
+        fee: Option<u32>,
+        timestamp_ns: u64,
+        block_number: u64,
+    ) -> Result<Option<MarketDataUpdate>> {
         let previous = self.pool.dynamic_fee_pips;
         self.pool.dynamic_fee_pips = fee;
         match self.draw() {
             Ok((bids, asks)) => {
+                let attrs = BlockchainAttrs::new_optional(block_number, None, 0);
+                let mut changes = diff(Side::Buy, &self.bids, &bids, timestamp_ns, &attrs);
+                changes.extend(diff(Side::Sell, &self.asks, &asks, timestamp_ns, &attrs));
                 self.bids = bids;
                 self.asks = asks;
-                Ok(())
+                if changes.is_empty() {
+                    Ok(None)
+                } else {
+                    Ok(Some(MarketDataUpdate::multi_level_book_update(
+                        self.market.instrument.as_str(),
+                        MultiLevelBookUpdate::new(timestamp_ns, changes),
+                    )))
+                }
             }
             Err(error) => {
                 self.pool.dynamic_fee_pips = previous;

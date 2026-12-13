@@ -9,6 +9,35 @@ use anyhow::{Result, anyhow};
 use monte_venues::evm::market_definition::{view, word_u128};
 use serde_json::Value as JsonValue;
 
+fn parse_fee(
+    raw: Result<Vec<u8>, String>,
+    pool: &str,
+    block: &JsonValue,
+    method: &str,
+) -> Result<u32> {
+    let bytes = raw.map_err(|err| anyhow!("SLIPSTREAM pool {pool} {method} at {block}: {err}"))?;
+    let value = word_u128(&bytes, 0, method).map_err(|err| anyhow!(err))?;
+    u32::try_from(value)
+        .ok()
+        .filter(|v| *v <= monte_venues::univ4::PIPS_DENOMINATOR)
+        .ok_or_else(|| anyhow!("SLIPSTREAM pool {pool} {method}={value} out of range"))
+}
+
+pub(crate) async fn read_fees(
+    rpc: &EvmRpcClient,
+    pool: &str,
+    block: &JsonValue,
+) -> Result<(u32, u32)> {
+    let views = RpcViews::new(rpc.clone(), block.clone());
+    let (fee_raw, unstaked_raw) = tokio::join!(
+        view(&views, pool, "fee()", &[]),
+        view(&views, pool, "unstakedFee()", &[]),
+    );
+    let fee = parse_fee(fee_raw, pool, block, "fee()")?;
+    let unstaked = parse_fee(unstaked_raw, pool, block, "unstakedFee()")?;
+    Ok((fee, unstaked))
+}
+
 pub(crate) async fn read_pool(
     rpc: &EvmRpcClient,
     market: &SlipstreamMarket,
@@ -17,33 +46,20 @@ pub(crate) async fn read_pool(
 ) -> Result<PoolState> {
     let pool = market.pool_address.as_str();
     let layout = monte_venues::slipstream::storage(market.chain_id).map_err(|err| anyhow!(err))?;
-    let mut state = crate::univ3::chain::read_pool_storage(
-        rpc,
-        "SLIPSTREAM",
-        pool,
-        layout,
-        market.tick_spacing,
-        block,
-        half_width,
-    )
-    .await?;
-    let views = RpcViews::new(rpc.clone(), block.clone());
-    let fee_raw = view(&views, pool, "fee()", &[])
-        .await
-        .map_err(|err| anyhow!("SLIPSTREAM pool {pool} fee() at {block}: {err}"))?;
-    let fee = word_u128(&fee_raw, 0, "fee()").map_err(|err| anyhow!(err))?;
-    let fee = u32::try_from(fee)
-        .ok()
-        .filter(|fee| *fee < monte_venues::univ4::PIPS_DENOMINATOR)
-        .ok_or_else(|| anyhow!("SLIPSTREAM pool {pool} fee()={fee} out of range"))?;
-    let unstaked_raw = view(&views, pool, "unstakedFee()", &[])
-        .await
-        .map_err(|err| anyhow!("SLIPSTREAM pool {pool} unstakedFee() at {block}: {err}"))?;
-    let unstaked = word_u128(&unstaked_raw, 0, "unstakedFee()").map_err(|err| anyhow!(err))?;
-    let unstaked = u32::try_from(unstaked)
-        .ok()
-        .filter(|unstaked| *unstaked < monte_venues::univ4::PIPS_DENOMINATOR)
-        .ok_or_else(|| anyhow!("SLIPSTREAM pool {pool} unstakedFee()={unstaked} out of range"))?;
+    let (state_res, fees_res) = tokio::join!(
+        crate::univ3::chain::read_pool_storage(
+            rpc,
+            "SLIPSTREAM",
+            pool,
+            layout,
+            market.tick_spacing,
+            block,
+            half_width,
+        ),
+        read_fees(rpc, pool, block),
+    );
+    let mut state = state_res?;
+    let (fee, unstaked) = fees_res?;
     state.dynamic_fee_pips = Some(fee);
     state.unstaked_fee_pips = Some(unstaked);
     Ok(state)

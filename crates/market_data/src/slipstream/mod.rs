@@ -6,7 +6,7 @@
 //! and updating `fee()`/`unstakedFee()` dynamically via `swapFeeManager`).
 //! Book drawing, recording, backfill, and replay reuse [`crate::clmm`] and
 //! [`crate::univ3`] primitives.
-mod chain;
+pub(crate) mod chain;
 pub(crate) mod protocol;
 mod store;
 

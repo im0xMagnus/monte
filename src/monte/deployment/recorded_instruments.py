@@ -25,6 +25,7 @@ nothing until its entry shape is added there.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -185,32 +186,53 @@ def parse_instruments(name: str, binary: str, value: Any) -> tuple[Any, ...]:
     return tuple(instruments)
 
 
-def _is_zero_address(value: str) -> bool:
-    stripped = value.lower()
-    return stripped.startswith("0x") and len(stripped) > 2 and all(ch == "0" for ch in stripped[2:])
+_SUPPORTED_SLIPSTREAM_CHAINS = frozenset({8453, 99901})
+_EVM_ADDRESS_RE = re.compile(r"0x[0-9a-fA-F]{40}")
+
+
+def _check_evm_address(name: str, item: dict[str, Any], field: str, value: str) -> None:
+    if _EVM_ADDRESS_RE.fullmatch(value) is None:
+        raise ValueError(
+            f"recorder {name}: invalid instrument {item!r}; {field} must be a 0x-prefixed 40-hex EVM address"
+        )
+    if all(ch == "0" for ch in value[2:]):
+        raise ValueError(
+            f"recorder {name}: invalid instrument {item!r}; {field} must not be the zero address"
+        )
 
 
 def _check_slipstream_entry(name: str, item: dict[str, Any]) -> None:
-    """Validate Slipstream-specific invariants matching #784 CLMM validation."""
+    """Validate Slipstream-specific deployment invariants."""
     chain_id = item["chain_id"]
-    if chain_id <= 0:
-        raise ValueError(f"recorder {name}: invalid instrument {item!r}; chain_id must be positive")
-    if _is_zero_address(item["pool_address"]):
+    if isinstance(chain_id, bool) or chain_id not in _SUPPORTED_SLIPSTREAM_CHAINS:
+        supported = ", ".join(str(cid) for cid in sorted(_SUPPORTED_SLIPSTREAM_CHAINS))
         raise ValueError(
-            f"recorder {name}: invalid instrument {item!r}; pool_address must not be the zero address"
+            f"recorder {name}: invalid instrument {item!r}; chain_id must be one of {supported}"
         )
+    _check_evm_address(name, item, "pool_address", item["pool_address"])
     factory_address = item.get(FACTORY_ADDRESS_KEY)
-    if factory_address is not None and _is_zero_address(factory_address):
-        raise ValueError(
-            f"recorder {name}: invalid instrument {item!r}; factory_address must not be the zero address"
-        )
+    if factory_address is not None:
+        _check_evm_address(name, item, FACTORY_ADDRESS_KEY, factory_address)
     expected = item.get(EXPECTED_INSTRUMENT_KEY)
     if expected is not None:
-        parts = expected.split(".")
-        if len(parts) != 3 or parts[0] != "SLIPSTREAM" or parts[1] != str(chain_id) or not parts[2]:
+        if any(not ch.isprintable() or ch.isspace() for ch in expected):
             raise ValueError(
                 f"recorder {name}: invalid instrument {item!r}; expected_instrument must match "
-                f"SLIPSTREAM.{chain_id}.<symbol>"
+                f"SLIPSTREAM.{chain_id}.<symbol>_<tick_spacing>"
+            )
+        parts = expected.split(".")
+        sym_head, sep, tick_str = parts[2].rpartition("_") if len(parts) == 3 else ("", "", "")
+        if (
+            len(parts) != 3
+            or parts[0] != "SLIPSTREAM"
+            or parts[1] != str(chain_id)
+            or not sep
+            or not sym_head
+            or not (tick_str.isascii() and tick_str.isdigit() and int(tick_str) > 0)
+        ):
+            raise ValueError(
+                f"recorder {name}: invalid instrument {item!r}; expected_instrument must match "
+                f"SLIPSTREAM.{chain_id}.<symbol>_<tick_spacing>"
             )
 
 

@@ -7,9 +7,24 @@
 //! support dynamic swap fees (`swapFeeManager`) plus `unstakedFee()`.
 pub mod definition;
 
-pub use crate::univ3::{
-    BASE_SLIPSTREAM_STORAGE, ELYSIUM_SLIPSTREAM_STORAGE, PoolStorageLayout, Slot0, slot,
-    tick_bitmap_slot_at, tick_slot_at,
+pub use crate::univ3::{PoolStorageLayout, Slot0, slot, tick_bitmap_slot_at, tick_slot_at};
+
+/// Aerodrome Slipstream (`CLPool`) storage slots on Base (`8453`)
+/// (slots `11..14` hold gauge reward fields; `15` holds `stakedLiquidity`, `16` total active `liquidity`).
+pub const BASE_SLIPSTREAM_STORAGE: PoolStorageLayout = PoolStorageLayout {
+    slot0: 6,
+    liquidity: 16,
+    ticks: 17,
+    tick_bitmap: 18,
+};
+
+/// Aerodrome Slipstream (`CLPool`) storage slots verified on Elysium (`99901`)
+/// (`slot 12` holds `stakedLiquidity`; `slot 13` holds total active `liquidity`).
+pub const ELYSIUM_SLIPSTREAM_STORAGE: PoolStorageLayout = PoolStorageLayout {
+    slot0: 6,
+    liquidity: 13,
+    ticks: 14,
+    tick_bitmap: 15,
 };
 
 /// Default Slipstream CLFactory on Base mainnet (chain 8453).

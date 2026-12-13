@@ -8,16 +8,19 @@ On-chain concentrated-liquidity AMM feed for Aerodrome Slipstream on Base (`8453
 | **Chain & finality** | Base (`8453`), Elysium (`99901`) · `default` records **finalized** blocks; `proposed` publishes from proposed blocks |
 | **Book** | **Level** book drawn from pool state (1 level/tick out to 500 ticks either side at far edge net of active fee, with `CurveRange` per level); two streams (`incremental` events + 1-minute `snapshot`s) |
 | **Trades vs. book** | **Same packet** — each `Swap` emits a `TradeUpdate` (signs flipped to swapper's side) followed by a `MultiLevelBookUpdate` |
+| **Per-event updates** | Yes for price/liquidity-moving pool logs — each `Swap`, `Mint`, and `Burn` archives 1:1 and emits updates when touching the ±500-tick window (non-book logs are omitted; window-boundary `fee()`/`unstakedFee()` changes emit a `MultiLevelBookUpdate`). |
+| **Same-event correlation** | Yes in Avro and on book updates via `(blockNumber, transactionIndex)` / `transactionHash` and `logIndex` (`BlockchainAttrs`); a `Swap`'s `TradeUpdate` carries no `BlockchainAttrs` and is paired positionally right before its `MultiLevelBookUpdate`. |
+| **Venue time ⇒ distinct event** | Yes on archived block `timestampNs` (different whole-second block times ⇒ different blocks and transactions; `venue_timestamp_ns` is `None` downstream). |
 | **Clock** | Following runs on `receivedTimestampNs`; backfills run on whole-second block time (`timestampNs`); `supports_venue_time`: **no** |
-| **Seeding & backfill** | Seeds from batched `eth_getStorageAt` plus `fee()`/`unstakedFee()` (refreshes fees & auto-repairs on window-boundary mismatch); **backfillable** with an archive RPC endpoint |
-| **Simulation & trading** | CLMM fill model (no order-queue model; `venue_fees` returns `None`) · Market data only (no order entry) |
+| **Seeding & backfill** | Seeds from batched `eth_getStorageAt` plus `fee()`/`unstakedFee()` (refreshes dynamic fees across 15m window boundaries on live follow, bounded backfill, and multi-window replay, and auto-repairs recent-block state mismatches); **backfillable** with an archive RPC endpoint |
+| **Simulation & trading** | Signals / market data only (`Simulation`: **No** — `QueueModel` is disabled for dynamic-fee `SLIPSTREAM`; `default_fee_bps` returns `None`, so any future simulator entry requires explicit `fees_bps`) · No order entry |
 | **Units** | Units of the named base (`token0`, or `token1` for an inverted pool; no `instrument-metadata.json` entry needed) |
 | **Config hot-reload** | No — restart `monte-recorder-<name>` (e.g. `monte-recorder-slipstream-base` / `monte-recorder-slipstream-elysium`) after editing `instruments` |
 
 ::: warning Watch out
-- **Instrument suffix is `tickSpacing`, not `fee`:** Slipstream pools adjust swap fees dynamically via `swapFeeManager`, while `CLFactory.getPool(token0, token1, int24)` keys each pool by `tickSpacing`. `SLIPSTREAM.<chain>.<BASE><QUOTE>_<tick_spacing>` therefore suffixes immutable `tickSpacing` rather than fee (`monte_venues::fees::venue_fees` returns `None`; active fee lives on `PoolState.dynamic_fee_pips` and archived `SlipstreamPoolSnapshot.fee`).
+- **Instrument suffix is `tickSpacing`, not `fee`:** Slipstream pools adjust swap fees dynamically via `swapFeeManager`, while `CLFactory.getPool(token0, token1, int24)` keys each pool by `tickSpacing`. `SLIPSTREAM.<chain>.<BASE><QUOTE>_<tick_spacing>` therefore suffixes immutable `tickSpacing` rather than fee (`monte_venues::fees::default_fee_bps` returns `None`, so explicit `fees_bps` would be required if simulated; today `Simulation` is **No** because `QueueModel` is disabled for dynamic-fee pools). Active fee lives on `PoolState.dynamic_fee_pips` and archived `SlipstreamPoolSnapshot.fee`.
 - **Storage slots differ per chain:** because Slipstream inserts `stakedLiquidity` and chain upgrades vary, Base (`8453`) places `(slot0, liquidity, ticks, tickBitmap)` at `(6, 16, 17, 18)` (slot `15` is `stakedLiquidity`), whereas Elysium (`99901`) places them at `(6, 13, 14, 15)` (slot `12` is `stakedLiquidity`). Verify slot offsets before enabling any new chain.
-- **Swap signs are inverted in the raw archive & fees refresh at window boundaries:** like [UNIV3](univ3.md), raw `incremental` `Swap` rows keep pool-side signs while replay flips them to the swapper's side. Between snapshots, `PoolBook` reprices when window-boundary verification reads an updated `fee()`.
+- **Swap signs are inverted in the raw archive & fees refresh on 15m window boundaries:** like [UNIV3](univ3.md), raw `incremental` `Swap` rows keep pool-side signs while replay flips them to the swapper's side. Dynamic `fee()`/`unstakedFee()` refresh at 15-minute window boundaries across live follow, bounded backfill, and multi-window replay, so intra-window volatility fees can drift between boundary samples (as seen in the Elysium fixture where swaps realized `501–529 pips` vs the `549 pips` window-start snapshot fee).
 - **Inverted pools flip `token0`/`token1` in the book:** when `token0` has higher quote priority than `token1` under the two-tier rule (USD stables above native asset, above other tokens — e.g. `WHYPE`/`KNTQ` or `USDC`/`WHYPE`), the book names `token1` as base with reciprocal level prices (while `base_token`/`quote_token` stay in pool order).
 :::
 
@@ -73,8 +76,11 @@ Three pool events decoded by `crate::univ3::events` change the book:
 
 ### Verification against the chain
 
-- At each window boundary (for recent blocks within the engine deadline), verification reads header slots plus bitmap/tick words covering `tick ± 500` (`DEPTH_TICKS`) and queries `fee()` and `unstakedFee()`.
-- If either `fee()` or `unstakedFee()` changed, the live `PoolBook` updates immediately (recomputing drawn levels on `fee()` changes); only on a state mismatch does verification fetch full pool storage to repair the book before publishing the window.
+- At each 15-minute window boundary:
+  - **Live follow (recent blocks under the engine deadline):** verification reads header slots plus bitmap/tick words covering `tick ± 500` (`DEPTH_TICKS`), queries `fee()` and `unstakedFee()`, updates the live `PoolBook` (emitting a level diff and advancing `verify_generation` to resync speculative state), and fetches full pool storage only on a state mismatch.
+  - **Bounded backfill (historical blocks):** verification skips storage comparison and runs a lightweight `fee()`/`unstakedFee()` read at the boundary so multi-window backfills track evolving pool fees cleanly.
+  - **Multi-window replay:** when continuing into the next 15-minute window, `PoolReplay::refresh_on_continue` seeds the live book's `dynamic_fee_pips` and `unstaked_fee_pips` from that window's opening snapshot.
+  - **Intra-window volatility fees:** because Slipstream fees adjust dynamically per swap/window rather than emitting `FeeUpdated` logs, intra-window fee moves between 15m boundary samples are not reflected until the next window boundary (for example, in the Elysium fixture window, swaps realized `501–529 pips` against a `549 pips` window-start fee).
 
 ## Recording and Development
 

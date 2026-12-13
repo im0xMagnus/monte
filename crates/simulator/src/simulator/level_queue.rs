@@ -73,14 +73,14 @@ impl QueueModel {
                 book_lead_ns: 0,
                 crossing_spares_canceling: true,
             })),
-            SourceExchange::Univ3 | SourceExchange::Univ4 | SourceExchange::Slipstream => {
-                Some(Self::Clmm)
-            }
-            // ATLAS, CDC, KuCoin, Travix, and Upbit have no simulator queue model
-            // until their multi-hour level-queue measurements are established.
+            SourceExchange::Univ3 | SourceExchange::Univ4 => Some(Self::Clmm),
+            // ATLAS, CDC, KuCoin, Slipstream (no order-entry adapter yet, and
+            // QueueModel::Clmm assumes a static fee rate whereas Slipstream fees
+            // are dynamic), Travix, and Upbit have no simulator queue model.
             SourceExchange::Atlas
             | SourceExchange::Cdc
             | SourceExchange::Kucoin
+            | SourceExchange::Slipstream
             | SourceExchange::Travix
             | SourceExchange::Upbit
             | SourceExchange::DatabentoMbo(_)
