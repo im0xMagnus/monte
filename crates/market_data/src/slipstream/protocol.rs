@@ -88,6 +88,7 @@ impl ClmmProtocol for Slipstream {
         chain_id: u64,
         entries: Vec<RecordedPool>,
     ) -> Result<Vec<MarketDefinition>> {
+        monte_venues::slipstream::storage(chain_id).map_err(|err| anyhow!(err))?;
         let default_factory = monte_venues::slipstream::factory(chain_id).ok();
         let addresses = listed_once(
             "SLIPSTREAM pool address",

@@ -233,6 +233,14 @@ fn encode_slot0_word(tick: i32) -> String {
     monte_venues::evm::hex::hex_data(word)
 }
 
+fn encode_slot0_view(tick: i32) -> String {
+    let mut out = vec![0u8; 192];
+    let price = sqrt_price_x96_at_tick(tick).to_bytes_be();
+    out[32 - price.len()..32].copy_from_slice(&price);
+    out[32..64].copy_from_slice(&monte_venues::evm::abi::int_word(i128::from(tick)));
+    monte_venues::evm::hex::hex_data(&out)
+}
+
 fn encode_u128_word(val: u128) -> String {
     let mut word = [0u8; 32];
     word[16..].copy_from_slice(&val.to_be_bytes());
@@ -581,6 +589,8 @@ async fn verify_refreshes_dynamic_fees_on_historical_backfill_and_recent_blocks(
 
     let fee_sel = hex::encode(&monte_venues::evm::abi::encode_call("fee()", &[])[..4]);
     let unstaked_sel = hex::encode(&monte_venues::evm::abi::encode_call("unstakedFee()", &[])[..4]);
+    let slot0_sel = hex::encode(&monte_venues::evm::abi::encode_call("slot0()", &[])[..4]);
+    let liq_sel = hex::encode(&monte_venues::evm::abi::encode_call("liquidity()", &[])[..4]);
     let chain_fee = Arc::new(AtomicU32::new(500));
     let chain_unstaked = Arc::new(AtomicU32::new(100_000));
     let storage_hits = Arc::new(AtomicUsize::new(0));
@@ -607,6 +617,12 @@ async fn verify_refreshes_dynamic_fees_on_historical_backfill_and_recent_blocks(
             }
             if data.contains(&unstaked_sel) {
                 return serde_json::Value::String(encode_u128_word(u128::from(unstaked_clone.load(Ordering::SeqCst))));
+            }
+            if data.contains(&slot0_sel) {
+                return serde_json::Value::String(encode_slot0_view(TICK));
+            }
+            if data.contains(&liq_sel) {
+                return serde_json::Value::String(encode_u128_word(L as u128));
             }
         }
         serde_json::Value::Null
@@ -935,6 +951,8 @@ async fn engine_verify_generation_resyncs_speculator_even_when_tip_is_ahead() {
 
     let fee_sel = hex::encode(&monte_venues::evm::abi::encode_call("fee()", &[])[..4]);
     let unstaked_sel = hex::encode(&monte_venues::evm::abi::encode_call("unstakedFee()", &[])[..4]);
+    let slot0_sel = hex::encode(&monte_venues::evm::abi::encode_call("slot0()", &[])[..4]);
+    let liq_sel = hex::encode(&monte_venues::evm::abi::encode_call("liquidity()", &[])[..4]);
     let fee_pips = Arc::new(AtomicU32::new(200));
     let fee_clone = Arc::clone(&fee_pips);
 
@@ -970,6 +988,12 @@ async fn engine_verify_generation_resyncs_speculator_even_when_tip_is_ahead() {
             }
             if data.contains(&unstaked_sel) {
                 return serde_json::Value::String(encode_u128_word(0));
+            }
+            if data.contains(&slot0_sel) {
+                return serde_json::Value::String(encode_slot0_view(TICK));
+            }
+            if data.contains(&liq_sel) {
+                return serde_json::Value::String(encode_u128_word(L as u128));
             }
         }
         serde_json::Value::Null
@@ -1088,5 +1112,53 @@ async fn engine_verify_generation_resyncs_speculator_even_when_tip_is_ahead() {
     assert_eq!(speculator.base(), 102);
 
     let _ = std::fs::remove_dir_all(&dir);
+    server.abort();
+}
+
+#[tokio::test]
+async fn read_pool_rejects_storage_layout_mismatch_against_views() {
+    use monte_venues::slipstream::slot;
+
+    let fee_sel = hex::encode(&monte_venues::evm::abi::encode_call("fee()", &[])[..4]);
+    let unstaked_sel = hex::encode(&monte_venues::evm::abi::encode_call("unstakedFee()", &[])[..4]);
+    let slot0_sel = hex::encode(&monte_venues::evm::abi::encode_call("slot0()", &[])[..4]);
+    let liq_sel = hex::encode(&monte_venues::evm::abi::encode_call("liquidity()", &[])[..4]);
+
+    let (url, server) = spawn_rpc_mock(move |method, params| {
+        if method == "eth_getStorageAt" {
+            let slot_hex = params[1].as_str().unwrap();
+            if slot_hex == monte_venues::evm::hex::hex_data(slot(6)) {
+                return serde_json::Value::String(encode_slot0_word(TICK));
+            }
+            // Simulate a shifted liquidity slot: slot 13 returns 0 while liquidity() returns L.
+            return serde_json::Value::String(encode_u128_word(0));
+        }
+        if method == "eth_call" {
+            let data = params[0]["data"].as_str().unwrap();
+            if data.contains(&fee_sel) {
+                return serde_json::Value::String(encode_u128_word(500));
+            }
+            if data.contains(&unstaked_sel) {
+                return serde_json::Value::String(encode_u128_word(100_000));
+            }
+            if data.contains(&slot0_sel) {
+                return serde_json::Value::String(encode_slot0_view(TICK));
+            }
+            if data.contains(&liq_sel) {
+                return serde_json::Value::String(encode_u128_word(L as u128));
+            }
+        }
+        serde_json::Value::Null
+    });
+
+    let rpc = EvmRpcClient::new(url, None, 1).unwrap();
+    let block = serde_json::json!("0x10");
+    let err = crate::slipstream::chain::read_pool(&rpc, &whype_kntq(), &block, None)
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("storage layout mismatch"),
+        "{err:#}"
+    );
     server.abort();
 }
