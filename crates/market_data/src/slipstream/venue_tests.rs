@@ -868,6 +868,8 @@ fn archived_frontiers_skips_empty_newest_snapshot_and_multi_window_replay_update
         w1_start as u64,
         false,
         Some(&mut cont),
+        #[cfg(feature = "profiling")]
+        None,
     )
     .unwrap();
     assert_eq!(win1.len(), 2, "seed snapshot + block-200 log_index=1 mint");
@@ -882,6 +884,8 @@ fn archived_frontiers_skips_empty_newest_snapshot_and_multi_window_replay_update
         w2_start as u64,
         false,
         Some(&mut cont),
+        #[cfg(feature = "profiling")]
+        None,
     )
     .unwrap();
     assert_eq!(win2.len(), 1, "continuation must emit boundary fee diff");
