@@ -7,6 +7,7 @@ pub enum SourceExchange {
     /// ATLAS: absolute level changes from its `order_book` stream after a
     /// snapshot on subscribe, and trades.
     Atlas,
+    Based,
     Binance,
     Bitget,
     Bybit,
@@ -67,6 +68,7 @@ impl SourceExchange {
         match instrument.as_str().split_once('.') {
             Some(("AFPERPS", _)) => Self::AftermathPerps,
             Some(("ATLAS", _)) => Self::Atlas,
+            Some(("BASED", _)) => Self::Based,
             Some(("BINANCE", _)) => Self::Binance,
             Some(("BITGET", _)) => Self::Bitget,
             Some(("BYBIT", _)) => Self::Bybit,
@@ -114,6 +116,7 @@ impl SourceExchange {
             | Self::Univ4
             | Self::Slipstream => true,
             Self::Atlas
+            | Self::Based
             | Self::Binance
             | Self::Bitget
             | Self::Bybit
@@ -149,6 +152,7 @@ impl SourceExchange {
             | Self::Crystal
             | Self::DatabentoMbo(_) => true,
             Self::Atlas
+            | Self::Based
             | Self::Binance
             | Self::Bitget
             | Self::Bybit
@@ -187,6 +191,7 @@ impl SourceExchange {
     pub fn caps_book_depth(&self) -> bool {
         match self {
             Self::Atlas
+            | Self::Based
             | Self::Binance
             | Self::Bitget
             | Self::Bybit
@@ -253,6 +258,7 @@ impl SourceExchange {
     pub fn feed_waits_for_a_snapshot(&self) -> bool {
         match self {
             Self::AftermathPerps
+            | Self::Based
             | Self::Binance
             | Self::Bitget
             | Self::Cdc
@@ -298,9 +304,10 @@ impl SourceExchange {
             | Self::Lighter
             | Self::Okx
             | Self::Qfex => true,
-            // Not measured yet for ATLAS.
+            // Not measured yet for ATLAS or Based.
             Self::AftermathPerps
             | Self::Atlas
+            | Self::Based
             | Self::Coinbase
             | Self::Extended
             | Self::Gate

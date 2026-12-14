@@ -74,10 +74,12 @@ impl QueueModel {
                 crossing_spares_canceling: true,
             })),
             SourceExchange::Univ3 | SourceExchange::Univ4 => Some(Self::Clmm),
-            // ATLAS, CDC, KuCoin, Slipstream (no order-entry adapter yet, and
-            // QueueModel::Clmm assumes a static fee rate whereas Slipstream fees
-            // are dynamic), Travix, and Upbit have no simulator queue model.
+            // ATLAS, Based, CDC, KuCoin, Slipstream (no order-entry adapter yet,
+            // and QueueModel::Clmm assumes a static fee rate whereas Slipstream
+            // fees are dynamic), Travix, and Upbit have no simulator queue model
+            // until their measurements or adapters are established.
             SourceExchange::Atlas
+            | SourceExchange::Based
             | SourceExchange::Cdc
             | SourceExchange::Kucoin
             | SourceExchange::Slipstream

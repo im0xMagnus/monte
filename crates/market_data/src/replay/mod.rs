@@ -5,6 +5,7 @@
 //! so exchange parsing and book reconstruction stay consistent.
 
 mod atlas;
+pub(crate) mod based;
 mod binance;
 pub(crate) mod binance_book;
 mod bitget;
@@ -65,6 +66,7 @@ use monte_engine::{MarketDataPacket, MarketDataUpdate, SourceExchange};
 use monte_feed::BlockchainAttrs;
 use anyhow::{Result, anyhow, bail};
 use atlas::AtlasHistoricalSource;
+use based::BasedHistoricalSource;
 use binance::BinanceHistoricalSource;
 use bitget::BitgetHistoricalSource;
 use bybit::BybitHistoricalSource;
@@ -561,6 +563,16 @@ impl HistoricalMarketDataReader {
                     profile.as_deref_mut(),
                 ),
             "BYBIT" => BybitHistoricalSource.load_packets(
+                &self.market_data_root,
+                instrument,
+                start_ns,
+                end_ns,
+                require_end_coverage,
+                continuation.as_deref_mut(),
+                #[cfg(feature = "profiling")]
+                profile.as_deref_mut(),
+            ),
+            "BASED" => BasedHistoricalSource.load_packets(
                 &self.market_data_root,
                 instrument,
                 start_ns,
